@@ -1239,6 +1239,7 @@ namespace QuizCanners.Utils
         public class ShaderName
         {
             private readonly string _name;
+            private readonly Func<string, Shader> _resolve;
             private Shader _shader;
             private bool _triedToFind;
 
@@ -1247,8 +1248,9 @@ namespace QuizCanners.Utils
             public void Reload() 
             {
                 _triedToFind = true;
-                _shader = null;
-                Debug.LogError("ShaderName cannot resolve '{0}' by name. Use serialized shader references or MaterialInstancer.ByShader.".F(_name));
+                _shader = _resolve?.Invoke(_name);
+                if (!_shader)
+                    Debug.LogError("ShaderName cannot resolve '{0}'. Assign a shader reference or supply a shader resolver.".F(_name));
             }
 
             public Shader Shader 
@@ -1262,7 +1264,13 @@ namespace QuizCanners.Utils
                 }
             }
 
-            public ShaderName (string name) { _name = name; }
+            public ShaderName(string name) : this(name, null) { }
+
+            public ShaderName(string name, Func<string, Shader> resolve)
+            {
+                _name = name;
+                _resolve = resolve;
+            }
         }
     }
 
