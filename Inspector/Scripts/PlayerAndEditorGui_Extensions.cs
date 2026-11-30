@@ -123,52 +123,10 @@ namespace QuizCanners.Inspect
         }
 
         internal static void Nested_Inspect_Attention_MessageOnly(IPEGI ipg) => (ipg as INeedAttention).TryShow_AttentionMessage();
-        /*
-        public static ChangesToken Nested_Inspect_VideoPlayer(this UnityEngine.Video.VideoPlayer player) 
-        {
-            if (!player) 
-            {
-                "Player not assigned".PL().WriteWarning().Nl();
-                return ChangesToken.False;
-            }
-
-            var changed = ChangeTrackStart();
-            var clip = player.clip;
-            "Video".ConstL().Edit(ref clip).OnChanged(() => player.clip = clip);
-
-            if (player.clip)
-            {
-                if (!player.isPlaying)
-                    Icon.Play.Click(() => player.Play());
-                else
-                    Icon.Stop.Click(() => player.Stop());// Draw_Selected();
-
-                if (!player.isPrepared)
-                {
-                    using (StartDisabledGroup(disabled: true))
-                    {
-                        Icon.Pause.Draw();
-                    }
-                } else if (!player.isPaused)
-                    Icon.Pause.Click(() => player.Pause());
-                else
-                    Icon.Pause.Click_Selected().OnChanged(() => player.Play());
-
-                if (player.isLooping)
-                    Icon.Refresh.Click("Loop").OnChanged(() => player.isLooping = false);
-                else
-                    Icon.Next.Click("No loop").OnChanged(() => player.isLooping = true);
-                Nl();
-
-                double time = player.time;
-                Edit(ref time, 0, player.clip.length).Nl(() => player.time = time);
-            }
-            Nl();
-            return changed;
-        }*/
 
         public static ChangesToken Nested_Inspect(Action function, Object target = null)
         {
+            using var confirmationScope = new ConfirmationDialogue.InspectionScope(target);
             if (!InspectorStarted)
             {
                 Debug.LogError("Inspector was not started");
@@ -293,15 +251,14 @@ namespace QuizCanners.Inspect
 
         public static ChangesToken Nested_Inspect<T>(ref T pgi, bool fromNewLine = true, bool writeWhenNeedsAttention = true) where T : IPEGI
         {
+            using var confirmationScope = new ConfirmationDialogue.InspectionScope(typeof(T).IsValueType ? null : pgi);
             if (!InspectorStarted)
             {
 
                 QcLog.ChillLogger.LogErrosExpOnly(() => "Inspector not started. Stack: ", "NestedInspectNoStart");
                 return ChangesToken.False;
-                //   Debug.LogError("Inspector not started");
             }
             //using (InspectorStarted ? null : StartInspector(pgi))
-            //{
             if (pgi == null)
             {
                 "NULL".PL().WriteWarning().NL();
@@ -362,15 +319,14 @@ namespace QuizCanners.Inspect
             FoldoutManager.isFoldedOutOrEntered = isFOOE;
 
             return changed;
-            //}
         }
 
         private static ChangesToken Nested_Inspect_Internal<T>(ref T pgi, EnterExitContext context, bool writeWhenNeedsAttention = true) where T : IPEGI_Context
         {
+            using var confirmationScope = new ConfirmationDialogue.InspectionScope(typeof(T).IsValueType ? null : pgi);
             if (!InspectorStarted)
                 Debug.LogError("Inspector was not started");
                 // ? null : pegi.StartInspector(pgi))
-           //{
 
             if (pgi == null)
             {
@@ -429,12 +385,12 @@ namespace QuizCanners.Inspect
             FoldoutManager.isFoldedOutOrEntered = isFOOE;
 
             return changed;
-            //}
         }
 
 
         public static ChangesToken InspectInList_Nested<T>(this T obj, ref int inspected, int current) where T : IPEGI_ListInspect
         {
+            using var confirmationScope = new ConfirmationDialogue.InspectionScope(typeof(T).IsValueType ? null : obj);
             if (!EnterInternal.OptionsDrawn(ref inspected, current))
                 return ChangesToken.False;
 
@@ -470,6 +426,7 @@ namespace QuizCanners.Inspect
         
         public static ChangesToken InspectInList_Nested<T>(this T obj) where T : class, IPEGI_ListInspect
         {
+            using var confirmationScope = new ConfirmationDialogue.InspectionScope(obj);
             var tmp = -1;
 
             var il = IndentLevel;
@@ -525,7 +482,6 @@ namespace QuizCanners.Inspect
                     obj = (T)pgi;
             }
 
-            //Nl();
 
             UnIndent();
 
@@ -708,8 +664,6 @@ namespace QuizCanners.Inspect
             {
                 foreach (FieldInfo prop in obj.GetType().GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
                 {
-                    //if (prop.GetCustomAttribute<HideInInspector>() != null)
-                      //  continue;
 
                     string name = prop.Name;
 
@@ -955,7 +909,6 @@ namespace QuizCanners.Inspect
                     }
                     else
                         "{0} = NULL".NL();
-                    //TryReflectionInspectFields_Inernal(el);
 
                     NL();
 

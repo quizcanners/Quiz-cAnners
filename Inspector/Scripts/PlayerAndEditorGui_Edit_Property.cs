@@ -16,6 +16,29 @@ namespace QuizCanners.Inspect
     public static partial class pegi
     {
 
+        /// <summary>Serialized property name, e.g. "m_Color" (no reflection or expression trees).</summary>
+        public static ChangesToken Edit_Property(this TextLabel label, string propertyName, Object obj, int fieldWidth = -1, bool includeChildren = true)
+        {
+#if UNITY_EDITOR
+            if (!PaintingGameViewUI)
+            {
+                label.FallbackWidthFraction = 0.25f;
+                label.Write();
+                return PegiEditorOnly.Edit_Property(GUIContent.none, propertyName, obj, fieldWidth, includeChildren);
+            }
+#endif
+            return ChangesToken.False;
+        }
+
+        public static ChangesToken Edit_Property(string propertyName, Object obj, int fieldWidth = -1, bool includeChildren = true)
+        {
+#if UNITY_EDITOR
+            if (!PaintingGameViewUI)
+                return PegiEditorOnly.Edit_Property(null, propertyName, obj, fieldWidth, includeChildren);
+#endif
+            return ChangesToken.False;
+        }
+
         public static ChangesToken Edit_Property<T>(this TextLabel label, System.Linq.Expressions.Expression<System.Func<T>> memberExpression, Object obj, int fieldWidth = -1, bool includeChildren = true)
         {
 

@@ -6,11 +6,9 @@ namespace QuizCanners.Utils
 {
     public static partial class QcScenes
     {
-        private static ReferenceInspectable s_currentlyLoadingScene;
-        private static readonly List<ReferenceInspectable> s_scenesInQueueForLoading = new();
+        // References whose own load operation is running; they load side by side, nothing waits for another.
+        private static readonly List<ReferenceInspectable> s_admittedLoads = new();
 
-        private static readonly List<ReferenceInspectable> s_scenesToUnload = new();
-       
         public static bool IsAnyLoading
         { 
             get 
@@ -20,66 +18,31 @@ namespace QuizCanners.Utils
                     return false;
 #endif
 
-                if (!_afterLastLoad.IsFramesPassed_OrNotStarted(3))
+                if (!s_afterLastLoad.IsFramesPassed_OrNotStarted(3))
                     return true;
 
-                if (s_currentlyLoadingScene != null || s_scenesInQueueForLoading.Count > 0)
+                if (s_admittedLoads.Count > 0)
                 {
-                    _afterLastLoad.TryConsume();
+                    s_afterLastLoad.TryConsume();
                     return true;
                 }
 
                 return false;
             }
         }
-        private static readonly Gate.Frame _afterLastLoad = new();
+        private static readonly Gate.Frame s_afterLastLoad = new();
 
-        private static void LoadNextScene(AsyncOperation previous)
-        {
-            _afterLastLoad.TryConsume();
-
-            s_currentlyLoadingScene = null;
-
-            var toUnload = new List<ReferenceInspectable>(s_scenesToUnload);
-            s_scenesToUnload.Clear();
-
-            foreach (var s in toUnload) 
-            {
-                s.Unload();
-            }
-
-            if (s_scenesToUnload.Count > 0)
-                Debug.LogError("Scenes were added to unload queue after Unloading loop");
-
-            if (s_scenesInQueueForLoading.Count == 0)
-                return;
-
-            var first = s_scenesInQueueForLoading.TryTake(0);
-
-            first.StartLoad_Internal();
-        }
-
-        private static readonly pegi.CollectionInspectorMeta _loadingQueue = new("Loading Queue");
-
-        
+        private static readonly pegi.CollectionInspectorMeta _loadingList = new("Loading Scenes");
 
         public static void Inspect() 
         {
-            if (s_currentlyLoadingScene == null && s_scenesInQueueForLoading.Count ==0)
+            if (s_admittedLoads.Count == 0)
             {
                 "All Scenes Loaded".NL();
                 return;
             }
 
-            if (s_currentlyLoadingScene == null)
-                "No current loading".NL();
-            else
-                s_currentlyLoadingScene.InspectInList_Nested().NL();
-
-            if (s_scenesInQueueForLoading.Count == 0)
-                "No scenes in queue".NL();
-            else 
-                _loadingQueue.Edit_List(s_scenesInQueueForLoading).NL();
+            _loadingList.Edit_List(s_admittedLoads).NL();
         }
     }
 }

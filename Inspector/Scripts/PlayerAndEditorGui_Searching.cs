@@ -225,7 +225,6 @@ namespace QuizCanners.Inspect
 
                                 if (el is string str)
                                 {
-                                    //  var str = el as string;
                                     tmpStrings.Add(str);
 
                                     if (val.IsSubstringOf(str))

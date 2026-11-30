@@ -20,12 +20,6 @@ namespace QuizCanners.Utils
             return 1 + (x/Mathf.Sqrt(x*x + k));
         }
 
-        /*
-        public static float InverseSigmoid(float y)
-        {
-            float logit = Mathf.Log(y / (1 - y));
-            return logit + 1;
-        }*/
 
         public static float SmoothStep(float edge0, float edge1, float t)
         {
@@ -276,7 +270,6 @@ namespace QuizCanners.Utils
             float abLenSq = Vector3.Dot(ab, ab); // |ab|^2
 
             //if (abLenSq < 1e-8f) // a and b are the same point
-            //  return a;
             abLenSq += 0.001f;
 
             float t = Vector3.Dot(p - a, ab) / abLenSq;
@@ -878,7 +871,6 @@ namespace QuizCanners.Utils
                     UpdateRange(0.3f);
 
                 pegi.Edit(ref _value, dynamicMin, dynamicMax);
-                //    Value = _value;
 
                 if ("<>".PL().Click())
                     UpdateRange(3f);

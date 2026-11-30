@@ -4,7 +4,9 @@ using QuizCanners.Utils;
 using System.Collections.Generic;
 using UnityEngine;
 
+#if QC_UGUI
 using Graphic = UnityEngine.UI.Graphic;
+#endif
 
 namespace QuizCanners.Lerp
 {
@@ -166,8 +168,6 @@ namespace QuizCanners.Lerp
                         "Speed".ConstL().Edit(ref SpeedLimit);
                         break;
                         //default:
-                        //("Mode").editEnum(ref lerpMode).changes(ref changed);
-                        //break;
                 }
 
             }
@@ -209,9 +209,7 @@ namespace QuizCanners.Lerp
                 set { targetValue = value; }
             }
 
-            // protected override bool EaseInOutImplemented => true;
 
-            // private float _easePortion = 0.1f;
 
             public override bool UsingLinkedThreshold => base.UsingLinkedThreshold && Enabled;
 
@@ -231,11 +229,6 @@ namespace QuizCanners.Lerp
 
                 var modSpeed = SpeedLimit;
 
-                /* if (easeInOut)
-                 {
-                     _easePortion = Mathf.Lerp(_easePortion, magnitude > speedLimit * 0.5f ? 1 : 0.1f, Time.deltaTime * 2);
-                     modSpeed *= _easePortion;
-                 }*/
 
                 return QcLerp.SpeedToMinPortion(modSpeed, magnitude, ref linkedPortion, unscaledTime: unscaledTime);
             }
@@ -572,7 +565,6 @@ namespace QuizCanners.Lerp
                 nextTexturePrTextureValue = NextTexture;
             }
 
-            // private static readonly ShaderProperty.VectorValue ImageProjectionPosition = new ShaderProperty.VectorValue("_imgProjPos");
             private static readonly ShaderProperty.TextureValue NextTexture = new("_Next_MainTex");
             private static readonly ShaderProperty.TextureValue CurrentTexture = new("_MainTex_Current");
             private static readonly ShaderProperty.FloatValue TransitionPortion = new("_Transition");
@@ -1700,6 +1692,7 @@ namespace QuizCanners.Lerp
             }
         }
 
+#if QC_UGUI
         public class GraphicAlpha : BaseFloatLerp, ICfgCustom
         {
 
@@ -1749,7 +1742,6 @@ namespace QuizCanners.Lerp
 
             public void DecodeInternal(CfgData data)
             {
-                //base.Decode(data);
                 this.DecodeTagsFrom(data);
 
                 if (setZeroOnStart && !defaultSet)
@@ -1813,6 +1805,7 @@ namespace QuizCanners.Lerp
 
         }
 
+#endif
         #endregion
     }
 

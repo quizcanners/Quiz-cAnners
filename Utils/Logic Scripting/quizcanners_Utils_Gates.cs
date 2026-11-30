@@ -70,13 +70,68 @@ namespace QuizCanners.Utils
 
         public class GenericValue<T> : GenericBase<T>
         {
+            // Classified once per closed generic type. Enums and value types with a typed Equals(T) compare
+            // through the default comparer, which takes both values by value; the object overload boxes the argument.
+            private static readonly bool UsesTypedComparer = HasTypedEquality();
+
+            // A double3 or double4x4 with a NaN component never counts as unchanged: the typed Equals treats NaN
+            // as unequal, the same as the object path did.
+            private static bool HasTypedEquality()
+            {
+                var type = typeof(T);
+
+                if (!type.IsValueType)
+                    return false;
+
+                if (type.IsEnum)
+                    return true;
+
+                var underlying = Nullable.GetUnderlyingType(type);
+
+                if (underlying == null)
+                    return default(T) is IEquatable<T>;
+
+                // A nullable enum stays on the object path: its default comparer boxes as well.
+                foreach (var implemented in underlying.GetInterfaces())
+                {
+                    if (implemented.IsGenericType
+                        && implemented.GetGenericTypeDefinition() == typeof(IEquatable<>)
+                        && implemented.GetGenericArguments()[0] == underlying)
+                        return true;
+                }
+
+                return false;
+            }
+
             protected override bool IsSameAsPrevious(T newValue) 
             {
+                if (UsesTypedComparer)
+                    return System.Collections.Generic.EqualityComparer<T>.Default.Equals(newValue, previousValue);
+                // Preserve the existing Equals/null contract for shared-library callers,
+                // including Unity objects with custom equality semantics.
                 if (newValue == null)
                     return previousValue == null;
-
                 return newValue.Equals(previousValue);
             }
+        }
+
+        // A nullable enum on GenericValue takes the object path and allocates three times per check (measured on the Mac
+        // Editor, GATE-VALUE-EQUALITY-ALLOC-IL2CPP). This closed generic compares presence, then the enum through its own
+        // comparer: no boxing, and no runtime generic construction for IL2CPP.
+        public class NullableEnum<TEnum> : GenericBase<TEnum?> where TEnum : struct, Enum
+        {
+            protected override bool IsSameAsPrevious(TEnum? newValue) =>
+                newValue.HasValue == previousValue.HasValue
+                && (!newValue.HasValue || System.Collections.Generic.EqualityComparer<TEnum>.Default.Equals(newValue.GetValueOrDefault(), previousValue.GetValueOrDefault()));
+        }
+
+        // A state enum that starts undefined: the first TryChange always answers true, whatever the value, so the first
+        // frame applies its state instead of matching an uninitialized default (quiz, 2026-11-12: "Gate.Enum helps avoid the
+        // 'Non initialized' state."). Compared through the enum's own comparer: no boxing.
+        public class Enum<TEnum> : GenericBase<TEnum> where TEnum : struct, System.Enum
+        {
+            protected override bool IsSameAsPrevious(TEnum newValue) =>
+                System.Collections.Generic.EqualityComparer<TEnum>.Default.Equals(newValue, previousValue);
         }
 
         public class OncePerFrameUpdate<T>
@@ -381,7 +436,13 @@ namespace QuizCanners.Utils
             protected override DateTime GetCurrent => DateTime.UtcNow;
             protected override float ElapsedSeconds_Internal() => (float)((GetCurrent - _lastTime).TotalSeconds);
 
-
+            public bool TryStartAt(DateTime receivedUtc)
+            {
+                if (ValueIsDefined && receivedUtc < _lastTime) return false;
+                ValueIsDefined = true;
+                _lastTime = receivedUtc;
+                return true;
+            }
         }
 
         public class UnityTimeScaled : TimeGeneric<float>, IPEGI
@@ -396,6 +457,17 @@ namespace QuizCanners.Utils
             protected override float GetCurrent => Time.unscaledTime;
             protected override float ElapsedSeconds_Internal() => (GetCurrent - _lastTime);
 
+            public bool IsStartedWithin(float secondsPassed, float frameTime)
+                => ValueIsDefined && frameTime - _lastTime < secondsPassed;
+
+            // Keeps whichever start is more recent, e.g. when merging two records of the same source.
+            public void TakeLatestStart(UnityTimeUnScaled other)
+            {
+                if (other == null || !other.ValueIsDefined || (ValueIsDefined && _lastTime >= other._lastTime))
+                    return;
+                ValueIsDefined = true;
+                _lastTime = other._lastTime;
+            }
 
             public UnityTimeUnScaled() : base() { }
         }
@@ -478,6 +550,25 @@ namespace QuizCanners.Utils
                 return TryChange(value, changeTreshold);
             }
 
+            // Changes only when the shift exceeds `relative` of the larger magnitude: sized so a text built by
+            // ToReadableString (3 significant digits) shows the same. Equal values, including 0 to 0, never change.
+            public bool TryChangeRelative(double value, double relative = 0.001)
+            {
+                if (!ValueIsDefined)
+                {
+                    SetValue(value);
+                    return true;
+                }
+
+                if (Math.Abs(value - previousValue) > relative * Math.Max(Math.Abs(value), Math.Abs(previousValue)))
+                {
+                    previousValue = value;
+                    return true;
+                }
+
+                return false;
+            }
+
             public Double()
             {
 
@@ -513,6 +604,25 @@ namespace QuizCanners.Utils
             {
                 wasInitialized = ValueIsDefined;
                 return TryChange(value, changeTreshold);
+            }
+
+            // Changes only when the shift exceeds `relative` of the larger magnitude: sized so a text built by
+            // ToReadableString (3 significant digits) shows the same. Equal values, including 0 to 0, never change.
+            public bool TryChangeRelative(float value, float relative = 0.001f)
+            {
+                if (!ValueIsDefined)
+                {
+                    SetValue(value);
+                    return true;
+                }
+
+                if (Math.Abs(value - previousValue) > relative * Math.Max(Math.Abs(value), Math.Abs(previousValue)))
+                {
+                    previousValue = value;
+                    return true;
+                }
+
+                return false;
             }
 
             public Float()
@@ -615,11 +725,11 @@ namespace QuizCanners.Utils
             }
         }
 
-        public class Vector3Value : GenericBase<Vector3>
+        public class Vector3 : GenericBase<UnityEngine.Vector3>
         {
-            protected override bool IsSameAsPrevious(Vector3 newValue) => newValue == previousValue;
+            protected override bool IsSameAsPrevious(UnityEngine.Vector3 newValue) => newValue == previousValue;
 
-            public bool TryChange(Vector3 value, double changeTreshold)
+            public bool TryChange(UnityEngine.Vector3 value, double changeTreshold)
             {
                 if (!ValueIsDefined)
                 {
@@ -637,20 +747,26 @@ namespace QuizCanners.Utils
                 return false;
             }
 
-            public bool TryChange(Vector3 value, double changeTreshold, out bool wasInitialized)
+            public bool TryChange(UnityEngine.Vector3 value, double changeTreshold, out bool wasInitialized)
             {
                 wasInitialized = ValueIsDefined;
                 return TryChange(value, changeTreshold);
             }
 
-            public Vector3Value()
+            public Vector3()
             {
 
             }
-            public Vector3Value(Vector3 initialValue)
+            public Vector3(UnityEngine.Vector3 initialValue)
             {
                 SetValue(initialValue);
             }
+        }
+
+        public class Vector3Value : Vector3
+        {
+            public Vector3Value() { }
+            public Vector3Value(UnityEngine.Vector3 initialValue) : base(initialValue) { }
         }
 
         public class Vector4Value : GenericBase<Vector4>, IPEGI
@@ -775,10 +891,91 @@ namespace QuizCanners.Utils
             }
         }
 
+        // Several kinds of pending work in one owner (quiz, 2026-10-29: "a generic utility, you put a flag enum there...
+        // each process clears its flag if all is done"). Set a flag when its input changed, clear it when that work is
+        // done, return early when none is set. ToString names the pending work, so the Inspector and device reports can
+        // say which work is on instead of "busy". TEnum is a [Flags] enum with one bit per kind of work.
+        public class Flags<TEnum> : IPEGI where TEnum : unmanaged, Enum
+        {
+            private int _bits;
+            private int _lastCleared;
+
+            // Any() answers: how many checks found nothing (the "ran with no change" count) and how many found work.
+            public int IdleChecks { get; private set; }
+            public int BusyChecks { get; private set; }
+
+            private static int Bit(TEnum work) => Unity.Collections.LowLevel.Unsafe.UnsafeUtility.EnumToInt(work);
+
+            public bool this[TEnum work]
+            {
+                get => (_bits & Bit(work)) != 0;
+                set
+                {
+                    int bit = Bit(work);
+                    if (value) _bits |= bit;
+                    else _bits &= ~bit;
+                }
+            }
+
+            public bool IsEmpty => _bits == 0;
+
+            public bool Any()
+            {
+                bool any = _bits != 0;
+                if (any) BusyChecks++;
+                else IdleChecks++;
+                return any;
+            }
+
+            // Consumes the gate every call: two gates fed through this never short-circuit each other.
+            public bool Set<T>(TEnum work, GenericBase<T> gate, T value)
+            {
+                bool changed = gate.TryChange(value);
+                if (changed) _bits |= Bit(work);
+                return changed;
+            }
+
+            public bool Set(TEnum work, bool condition)
+            {
+                if (condition) _bits |= Bit(work);
+                return condition;
+            }
+
+            public bool TryClear(TEnum work)
+            {
+                int bit = Bit(work);
+                bool was = (_bits & bit) != 0;
+                if (was) _lastCleared = bit;
+                _bits &= ~bit;
+                return was;
+            }
+
+            public void Clear()
+            {
+                if (_bits != 0) _lastCleared = _bits;
+                _bits = 0;
+            }
+
+            public TEnum Pending => (TEnum)Enum.ToObject(typeof(TEnum), _bits);
+
+            // The work most recently cleared: what the last run did.
+            public TEnum LastCleared => (TEnum)Enum.ToObject(typeof(TEnum), _lastCleared);
+
+            public override string ToString() => _bits == 0 ? "idle" : Pending.ToString();
+
+            void IPEGI.Inspect()
+            {
+                "Pending: {0}".F(ToString()).PL().Write().NL();
+                if (_lastCleared != 0)
+                    "Last done: {0}".F(LastCleared).PL().Write().NL();
+                "Checks: {0} idle, {1} with work".F(IdleChecks, BusyChecks).PL().Write().NL();
+            }
+        }
+
         public class DirtyVersion 
         {
             private int _clearedVersion = 0;
-            public int Version { get; private set; } = -1;
+            public int Version { get; private set; } = 0;
 
             public bool TryClear() 
             {

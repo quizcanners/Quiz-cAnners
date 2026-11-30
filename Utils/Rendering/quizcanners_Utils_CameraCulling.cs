@@ -10,9 +10,12 @@ namespace QuizCanners.Utils
 
         public static bool IsMouseOutsideViewArea(this Camera cam, Vector3 mousePos)
         {
-            // Skip viewport transform, check raw screen bounds
-            return mousePos.x < 0 || mousePos.x > Screen.width
-                || mousePos.y < 0 || mousePos.y > Screen.height;
+            // Skip viewport transform, check raw bounds: the screen, or the target texture a camera renders into
+            // (a 1024 px offscreen camera is not outside its view because the Editor game view is smaller).
+            RenderTexture target = cam ? cam.targetTexture : null;
+            int width = target ? target.width : Screen.width, height = target ? target.height : Screen.height;
+            return mousePos.x < 0 || mousePos.x > width
+                || mousePos.y < 0 || mousePos.y > height;
         }
 
         public static bool IsInCameraViewArea(this Camera cam, Vector3 worldPosition, float objectSize = 1, float maxDistance = -1)
@@ -42,15 +45,28 @@ namespace QuizCanners.Utils
                 {
                     s_cameraStates.Remove(s_camerasToRemove[i]);
                 }
+
+                s_lastCamera = null;
+                s_lastState = null;
             }
 
             if (!cam)
                 return true;
 
-            if (!s_cameraStates.TryGetValue(cam, out var state))
+            // Callers ask for one camera many times a frame (a marker each): the last camera's state is kept, so the
+            // dictionary is asked only when the camera differs from the previous call's.
+            CameraCullingState state;
+            if (ReferenceEquals(cam, s_lastCamera))
+                state = s_lastState;
+            else
             {
-                state = new CameraCullingState(cam);
-                s_cameraStates[cam] = state;
+                if (!s_cameraStates.TryGetValue(cam, out state))
+                {
+                    state = new CameraCullingState(cam);
+                    s_cameraStates[cam] = state;
+                }
+                s_lastCamera = cam;
+                s_lastState = state;
             }
 
             return state.CheckVisibility(cam, worldPosition, objectSize, maxDistance);
@@ -195,6 +211,9 @@ namespace QuizCanners.Utils
         private static readonly Dictionary<Camera, CameraCullingState> s_cameraStates = new();
 
         private static readonly List<Camera> s_camerasToRemove = new();
+
+        private static Camera s_lastCamera;
+        private static CameraCullingState s_lastState;
 
     }
 }

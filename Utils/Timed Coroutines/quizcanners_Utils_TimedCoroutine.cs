@@ -152,7 +152,6 @@ namespace QuizCanners.Utils
             {
                 if (wasEnumerator)
                 {
-                    // Debug.LogError("Upon change enumerator returned enumerator {0} => {1}".F(en.ToString(), enm.ToString()));
                     if (enm == en)
                     {
                         return;

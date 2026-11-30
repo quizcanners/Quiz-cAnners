@@ -291,7 +291,7 @@ namespace QuizCanners.Utils
                     return;
                 }
 
-                using (QcDebug.TimeProfiler.Instance["Pool Instancers"].Sum(typeof(T).ToPegiStringType()).Start())
+                using (QcDebug.TimeProfiler.Instance["Pool Instancers"].Sum(typeof(T).ToPegiStringType()).StartTimestamp())
                 {
                     lastInstancePrefab = (lastInstancePrefab + 1) % prefabs.Count;
                     inst = Instantiate(prefabs[lastInstancePrefab], worldPosition, Quaternion.identity, transform);
@@ -440,11 +440,9 @@ namespace QuizCanners.Utils
                 return false;
             }
 
-            //int toSkip = Mathf.FloorToInt(cnt / 10) + 1;
 
             int maxSteps = 5;
 
-            //index = (index + ) % cnt;
             do
             {
                 maxSteps--;
@@ -520,7 +518,7 @@ namespace QuizCanners.Utils
             void InstanciateNew(out T inst)
             {
 #if UNITY_EDITOR
-                using (QcDebug.TimeProfiler.Instance["Pool Instancers"].Sum(typeof(T).ToPegiStringType()).Start())
+                using (QcDebug.TimeProfiler.Instance["Pool Instancers"].Sum(typeof(T).ToPegiStringType()).StartTimestamp())
                 {
 #endif
                     lastInstancePrefab = (lastInstancePrefab + 1) % prefabs.Count;

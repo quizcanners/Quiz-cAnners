@@ -1,12 +1,43 @@
 using QuizCanners.Inspect;
+using System;
 using System.Collections.Generic;
+using System.IO;
 using UnityEngine;
 
 namespace QuizCanners.Utils
 {
+    // Opt-in callers can reject a private deserialized object and report its error on their owning thread.
+    // Ordinary Unity serialization retains its existing logging/exception behavior.
+    public sealed class SerializableDictionaryErrorScope : IDisposable
+    {
+        [ThreadStatic] internal static SerializableDictionaryErrorScope Current_Optional;
+        private readonly SerializableDictionaryErrorScope _previous_Optional;
+        public Exception Error_Optional;
+        public int ErrorCount;
+
+        public SerializableDictionaryErrorScope()
+        {
+            _previous_Optional = Current_Optional;
+            Current_Optional = this;
+        }
+
+        internal static bool TryRecord(Exception error)
+        {
+            if (Current_Optional == null) return false;
+            Current_Optional.Error_Optional ??= error;
+            if (Current_Optional.ErrorCount < int.MaxValue) Current_Optional.ErrorCount++;
+            return true;
+        }
+
+        public void Dispose() => Current_Optional = _previous_Optional;
+    }
+
     [System.Serializable]
     public class SerializableDictionary<TKey, TValue> : Dictionary<TKey, TValue>, ISerializationCallbackReceiver, IPEGI
     {
+        public SerializableDictionary() { }
+        public SerializableDictionary(IEqualityComparer<TKey> comparer) : base(comparer) { }
+
         [HideInInspector] [SerializeField] protected List<TKey> keys;
         [HideInInspector] [SerializeField] protected List<TValue> values;
 
@@ -41,15 +72,25 @@ namespace QuizCanners.Utils
             {
                 if (keys.Count != values.Count)
                 {
-                    Debug.LogError(
-                        "there are {0} keys ({3}) and {1} values ({4}) after deserialization in {2}. Make sure that both key and value types are serializable."
-                        .F(keys.Count, values.Count, GetType().ToPegiStringType(), typeof(TKey).ToPegiStringType(), typeof(TValue).ToPegiStringType()));
+                    if (SerializableDictionaryErrorScope.Current_Optional != null)
+                        // Type display formatting owns a main-thread cache; diagnostics captured on a worker use CLR names.
+                        SerializableDictionaryErrorScope.TryRecord(new InvalidDataException(
+                            "Serialized dictionary " + GetType().FullName + " has " + keys.Count + " keys and " + values.Count + " values."));
+                    else
+                        Debug.LogError(
+                            "there are {0} keys ({3}) and {1} values ({4}) after deserialization in {2}. Make sure that both key and value types are serializable."
+                            .F(keys.Count, values.Count, GetType().ToPegiStringType(), typeof(TKey).ToPegiStringType(), typeof(TValue).ToPegiStringType()));
                 }
                 else
                 {
                     for (int i = 0; i < keys.Count; i++)
                     {
-                        Add(keys[i], values[i]);
+                        try { Add(keys[i], values[i]); }
+                        catch (Exception ex)
+                        {
+                            if (!SerializableDictionaryErrorScope.TryRecord(ex)) throw;
+                            return;
+                        }
                     }
                 }
             }

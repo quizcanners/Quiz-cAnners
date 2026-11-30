@@ -24,7 +24,6 @@ namespace QuizCanners.Utils
             EventSystem = 4,
             EffectManagers = 5,
             AudioListener = 6,
-            //UiCamera = 7, // For Ui Camera use C_UiCameraForEffectsManagement
         }
 
         public static bool TryGet(SingletonRole role, out GameObject result) => _inTheScene.TryGetValue(role, out result) && result;

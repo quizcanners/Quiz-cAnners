@@ -253,6 +253,39 @@ namespace QuizCanners.Utils
             return sign + result + unit;
         }
 
+        // Binary size units, matching ToMegabytes, with bounded decimal precision.
+        public static string ToBytesString(long bytes)
+        {
+            double value = bytes;
+            int unit = 0;
+
+            while (Math.Abs(value) >= 1024 && unit < 6)
+            {
+                value /= 1024;
+                unit++;
+            }
+
+            // Rounding just below a boundary must not leave a "1024 KB" label.
+            if (Math.Abs(Math.Round(value, 2)) >= 1024 && unit < 6)
+            {
+                value /= 1024;
+                unit++;
+            }
+
+            string suffix = unit switch
+            {
+                0 => " B",
+                1 => " KB",
+                2 => " MB",
+                3 => " GB",
+                4 => " TB",
+                5 => " PB",
+                _ => " EB",
+            };
+
+            return value.ToString("0.##", provider) + suffix;
+        }
+
         public static string ToMegabytes(uint bytes)
         {
             bytes >>= 10;
@@ -379,43 +412,6 @@ namespace QuizCanners.Utils
         public static string TicksToReadableString(long totalTicks, bool showFraction = true, bool showTicksOrMiliseconds = true)
         {
             return TimeSpan.FromTicks(totalTicks).ToShortDisplayString(showTicksAndMiliseconds: showTicksOrMiliseconds);
-            /*
-            double absElapsed = Math.Abs(totalTicks);
-
-            if (showFraction)
-            {
-                if (showTicksOrMiliseconds && absElapsed < (TimeSpan.TicksPerMillisecond * 10)) 
-                    return "{0} ms ({1} ticks)".F(ForScale(TimeSpan.TicksPerMillisecond), totalTicks.ToString("0.00"));
-
-                if (showTicksOrMiliseconds && absElapsed < TimeSpan.TicksPerSecond) 
-                    return "{0} s ({1} miliseconds)".F(ForScale(TimeSpan.TicksPerSecond), ForScale(TimeSpan.TicksPerMillisecond));
-
-                if (absElapsed < TimeSpan.TicksPerMinute) 
-                    return "{0} min ({1} seconds)".F(ForScale(TimeSpan.TicksPerMinute), ForScale(TimeSpan.TicksPerSecond));
-
-                if (absElapsed < TimeSpan.TicksPerHour) 
-                    return "{0} hours ({1} minutes)".F(ForScale(TimeSpan.TicksPerHour), ForScale(TimeSpan.TicksPerMinute));
-
-                return "{0} days ({1} hours)".F(ForScale(TimeSpan.TicksPerDay), ForScale(TimeSpan.TicksPerHour));
-            }
-           
-
-            if (showTicksOrMiliseconds && absElapsed < TimeSpan.TicksPerMillisecond) return "{0} ticks".F(totalTicks.ToString("0.00"));
-            if (showTicksOrMiliseconds && absElapsed < TimeSpan.TicksPerSecond) return "{0} ms".F(ForScale(TimeSpan.TicksPerMillisecond));
-            if (absElapsed < TimeSpan.TicksPerMinute) return "{0} s".F(ForScale(TimeSpan.TicksPerSecond));
-            if (absElapsed < TimeSpan.TicksPerHour) return "{0} m".F(ForScale(TimeSpan.TicksPerMinute));
-            if (absElapsed < TimeSpan.TicksPerDay) return "{0} hours".F(ForScale(TimeSpan.TicksPerHour));
-
-            return "{0} days".F(ForScale(TimeSpan.TicksPerDay));
-            
-
-            string ForScale(long scale)
-            {
-                var val = totalTicks / scale;
-                val = Math.Max(val, 0.01);
-                return val.ToString("0.00");
-            }
-            */
         }
 
         public static string ToShortDisplayString(this TimeSpan span, bool showTicksAndMiliseconds = true)

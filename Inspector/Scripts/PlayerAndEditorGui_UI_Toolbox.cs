@@ -80,8 +80,6 @@ namespace QuizCanners.Inspect
             }
 
 #if USE_UI_TOOLKIT
-            private static StyleSheet styleSheet;
-
             private static VisualElement _root;
             private static VisualElement horizontalContainer;
 #endif
@@ -123,7 +121,6 @@ namespace QuizCanners.Inspect
                     tooltip = toolTip
                 };
                 label.style.width = width;
-                //label.AddToClassList("red-label");
                 label.style.color = style.Current.normal.textColor;///Color.white;
                 label.style.fontSize = style.Current.fontSize;
                 horizontalContainer.Add(label);
@@ -139,9 +136,7 @@ namespace QuizCanners.Inspect
                 {
                     tooltip = toolTip
                 };
-                //label.AddToClassList("red-label");
                // label.style.color = style.Current.normal.textColor;///Color.white;
-                //label.style.fontSize = style.Current.fontSize;
                 horizontalContainer.Add(label);
 #endif
             }
@@ -186,6 +181,18 @@ namespace QuizCanners.Inspect
                 return ChangesToken.False;
             }
 
+            internal static ChangesToken Click(Sprite img, string toolTip, int size)
+            {
+#if USE_UI_TOOLKIT
+                Start();
+                Button button = new(iconImage: Background.FromSprite(img)) { tooltip = toolTip };
+                button.style.width = size;
+                horizontalContainer.Add(button);
+                return new ChangesToken(button);
+#endif
+                return ChangesToken.False;
+            }
+
             internal static ChangesToken Click(Texture img, string toolTip, int size)
             {
 #if USE_UI_TOOLKIT
@@ -211,27 +218,7 @@ namespace QuizCanners.Inspect
                 return ChangesToken.False;
             }
 
-            /*
-            internal static ChangesToken Edit_Big(ref string val, int height)
-            {
-                Start();
-                Write(val, "big Text");
-                return ChangesToken.False;
-            }*/
 
-
-                        #if USE_UI_TOOLKIT
-
-            public static StyleSheet Styles 
-            {
-                get 
-                {
-                    if (!styleSheet)
-                        styleSheet = UnityEngine.Resources.Load<StyleSheet>("qc-pegi-style");
-                    return styleSheet;
-                }
-            }
-#endif
         }
         
     }

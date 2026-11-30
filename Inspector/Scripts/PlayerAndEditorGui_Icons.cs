@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.IO;
 using QuizCanners.Utils;
+using Unity.Profiling;
 using UnityEngine;
 using static QuizCanners.Inspect.LazyLocalization;
 
@@ -13,7 +14,7 @@ namespace QuizCanners.Inspect
         Alpha, Active, Add, Animation, Audio,
         Back,
         Close, Condition, Config, Copy, Cut, Create, Clear,
-        Delete, Done, Download, Down, DownLast, Debug, Dice,
+        Delete, Done, Download, Down, DownLast, Debug, Dice, Drone,
         Edit, Enter, Exit, Empty, ExitToList, EditList,
         False, FoldedOut, Folder, Folder_Edit,
         Next,
@@ -47,6 +48,48 @@ namespace QuizCanners.Inspect
         private const string FOLDER_NAME = "Inspector Icons";
 
         private static readonly Dictionary<int, Sprite> _managementIcons = new();
+        private static readonly ProfilerMarker IconRequestMarker = new("Settings.IMGUI.Icon.Request");
+        private static readonly ProfilerMarker IconPollMarker = new("Settings.IMGUI.Icon.Poll");
+        private static readonly ProfilerMarker IconAdoptMarker = new("Settings.IMGUI.Icon.Adopt");
+
+        public static bool IsPreloadReady(ResourceRequest request)
+        {
+            using var poll = IconPollMarker.Auto();
+            return request != null && request.isDone;
+        }
+
+        // The caller retains one request and polls it for the same icon until complete.
+        // Visible controls can still use GetIcon immediately while a preload is pending.
+        public static bool TryPreload(this Icon icon, ref ResourceRequest request_Optional)
+        {
+            if (icon == Icon.Back) icon = Icon.Exit;
+
+            int index = (int)icon;
+            if (request_Optional != null && !IsPreloadReady(request_Optional))
+                return false;
+
+            if (_managementIcons.ContainsKey(index))
+            {
+                request_Optional = null;
+                return true;
+            }
+
+            if (request_Optional == null)
+            {
+                using var request = IconRequestMarker.Auto();
+                request_Optional = Resources.LoadAsync<Sprite>(FOLDER_NAME + "/" + icon);
+                return false;
+            }
+
+            using var adopt = IconAdoptMarker.Auto();
+            Sprite sprite = request_Optional.asset as Sprite;
+            if (!sprite)
+                Debug.LogError("Failed to load " + icon);
+
+            _managementIcons[index] = sprite;
+            request_Optional = null;
+            return true;
+        }
 
         internal static bool TryGetTexture(this Icon icon, out Sprite tex)
         {
@@ -56,6 +99,8 @@ namespace QuizCanners.Inspect
 
         public static Sprite GetIcon(this Icon icon)
         {
+            if (icon == Icon.Back) icon = Icon.Exit;
+
             var ind = (int) icon;
 
             if (_managementIcons.TryGetValue(ind, out var ico))
@@ -123,8 +168,11 @@ namespace QuizCanners.Inspect
 
         private static readonly TranslationsEnum iconTranslations = new();
 
-        public static LazyTranslation GetTranslations(this Icon msg, int lang = 0) 
+        public static LazyTranslation GetTranslations(this Icon msg, int lang = -1)
         {
+
+            if (lang < 0)
+                lang = (int)Language;
 
             int index = (int)msg;
 
@@ -145,6 +193,109 @@ namespace QuizCanners.Inspect
                 case Icon.Question:     msg.Translate("Question", "What is this?"); break;
                 default:                msg.Translate(msg.ToString().SimplifyTypeName()); break;
             }
+
+            string ukrainian = msg switch
+            {
+                Icon.NO_ICON => "Без значка",
+                Icon.Alpha => "Прозорість",
+                Icon.Active => "Активно",
+                Icon.Add => "Додати",
+                Icon.Animation => "Анімація",
+                Icon.Audio => "Звук",
+                Icon.Back => "Назад",
+                Icon.Close => "Закрити",
+                Icon.Condition => "Умова",
+                Icon.Config => "Налаштування",
+                Icon.Copy => "Копіювати",
+                Icon.Cut => "Вирізати",
+                Icon.Create => "Створити",
+                Icon.Clear => "Очистити",
+                Icon.Delete => "Видалити",
+                Icon.Done => "Готово",
+                Icon.Download => "Завантажити",
+                Icon.Down => "Вниз",
+                Icon.DownLast => "У кінець",
+                Icon.Debug => "Налагодження",
+                Icon.Dice => "Випадково",
+                Icon.Drone => "Дрон",
+                Icon.Edit => "Редагувати",
+                Icon.Enter => "Відкрити",
+                Icon.Exit => "Назад",
+                Icon.Empty => "Порожньо",
+                Icon.ExitToList => "До списку",
+                Icon.EditList => "Редагувати список",
+                Icon.False => "Ні",
+                Icon.FoldedOut => "Згорнути",
+                Icon.Folder => "Папка",
+                Icon.Folder_Edit => "Змінити папку",
+                Icon.Next => "Далі",
+                Icon.On => "Увімкнено",
+                Icon.Off => "Вимкнено",
+                Icon.Lock => "Заблокувати",
+                Icon.Unlock => "Розблокувати",
+                Icon.List => "Список",
+                Icon.Link => "З’єднати",
+                Icon.UnLinked => "Не з’єднано",
+                Icon.Record => "Запис",
+                Icon.Replace => "Замінити",
+                Icon.Refresh => "Оновити",
+                Icon.Search => "Пошук",
+                Icon.Script => "Скрипт",
+                Icon.Save => "Зберегти",
+                Icon.SaveAsNew => "Зберегти як новий",
+                Icon.StateMachine => "Стани",
+                Icon.State => "Стан",
+                Icon.Show => "Показати",
+                Icon.Share => "Поділитися",
+                Icon.Size => "Розмір",
+                Icon.ScreenGrab => "Знімок екрана",
+                Icon.Subtract => "Відняти",
+                Icon.Swap => "Поміняти місцями",
+                Icon.Stop => "Зупинити",
+                Icon.SendMessage => "Надіслати повідомлення",
+                Icon.Selected => "Вибрати все",
+                Icon.UnSelected => "Зняти вибір",
+                Icon.Question => "Довідка",
+                Icon.Painter => "Малювання",
+                Icon.Pencil => "Олівець",
+                Icon.Erase => "Стерти",
+                Icon.Undo => "Скасувати",
+                Icon.Redo => "Повторити",
+                Icon.UndoDisabled => "Скасування недоступне",
+                Icon.RedoDisabled => "Повторення недоступне",
+                Icon.Play => "Відтворити",
+                Icon.True => "Так",
+                Icon.Timeline => "Шкала часу",
+                Icon.Tools => "Інструменти",
+                Icon.Load => "Завантажити",
+                Icon.Upload => "Вивантажити",
+                Icon.Pause => "Призупинити",
+                Icon.Ping => "Сигнальна мітка",
+                Icon.Pinned => "Закріплено",
+                Icon.UnPinned => "Не закріплено",
+                Icon.Move => "Перемістити",
+                Icon.Red => "Червоний",
+                Icon.Green => "Зелений",
+                Icon.Blue => "Синій",
+                Icon.InActive => "Неактивно",
+                Icon.Insert => "Вставити",
+                Icon.Hint => "Підказка",
+                Icon.Home => "Додому",
+                Icon.Hide => "Приховати",
+                Icon.Favorite => "В обраному",
+                Icon.UnFavorited => "Не в обраному",
+                Icon.Paste => "Вставити",
+                Icon.Up => "Вгору",
+                Icon.UpLast => "На початок",
+                Icon.User => "Користувач",
+                Icon.Warning => "Попередження",
+                Icon.Wait => "Очікування",
+                Icon.TickBox_Done => "Позначено",
+                Icon.TickBox => "Не позначено",
+                _ => null,
+            };
+            if (ukrainian != null)
+                iconTranslations[index].From((int)SystemLanguage.Ukrainian, ukrainian, ukrainian);
 
             return iconTranslations.GetWhenInited(index, lang);
         }

@@ -34,13 +34,6 @@ namespace QuizCanners.Utils
 
             var type = typeof(T);
 
-            /*
-            if (type.IsEnum)
-            {
-                valueName = Enum.GetName(type, unimplementedValue);
-            }
-            else
-                valueName = unimplementedValue.ToString().SimplifyTypeName();*/
 
             return "Case [{0}] for [{1}] is not implemented for {2}".F(
                unimplementedValue.ToString().SimplifyTypeName(),
@@ -49,15 +42,6 @@ namespace QuizCanners.Utils
                );
         }
 
-        /*
-        public static string CaseNotImplemented(object unimplementedValue, string context)
-        {
-            return "Case [{0}] for [{1}] is not implemented for {2}".F(
-               unimplementedValue.ToString().SimplifyTypeName(),
-               unimplementedValue.GetType().ToPegiStringType(),
-               context
-               );
-        }*/
 
         public static InspectableLogging LogHandler = new();
 
@@ -168,6 +152,13 @@ namespace QuizCanners.Utils
 
             void IPEGI.Inspect()
             {
+                if (type != LogType.Log)
+                {
+                    Log.PL().WriteWarning();
+                    if (!string.IsNullOrEmpty(Stack))
+                        Stack.PL().WriteWarning();
+                    return;
+                }
                 "Log:".ConstL().Write_ForCopy(Log, showCopyButton: true).NL();
                 "Stack:".PL().Write_ForCopy_Big(Stack, showCopyButton: true).NL();
             }
@@ -201,6 +192,20 @@ namespace QuizCanners.Utils
             protected bool Disabled => QcDebug.IsRelease && !_logInBuild;
             private static readonly Dictionary<string, int> loggedErrors = new();
             private static readonly Dictionary<string, int> loggedWarnings = new();
+            private static readonly object loggedCountsLock = new();
+
+            // Socket and worker threads log through these counters together with the
+            // main thread, often all at once when their sockets close. Unsynchronized
+            // Dictionary writes can corrupt it and hang a later lookup.
+            private static int CountAndIncrement(Dictionary<string, int> counts, string key)
+            {
+                lock (loggedCountsLock)
+                {
+                    counts.TryGetValue(key, out int count);
+                    counts[key] = count + 1;
+                    return count;
+                }
+            }
 
             public ChillLogger(string name, bool logInBuild = false)
             {
@@ -299,8 +304,7 @@ namespace QuizCanners.Utils
                     return;
                 }
 
-                int count = loggedErrors.GetOrCreate(key);
-                loggedErrors[key]++;
+                int count = CountAndIncrement(loggedErrors, key);
 
                 if (count>0)
                     return;
@@ -319,8 +323,7 @@ namespace QuizCanners.Utils
                     return;
                 }
 
-                int count = loggedErrors.GetOrCreate(key);
-                loggedErrors[key]++;
+                int count = CountAndIncrement(loggedErrors, key);
 
                 if (count > 0)
                     return;
@@ -339,8 +342,7 @@ namespace QuizCanners.Utils
                     return;
                 }
 
-                int count = loggedWarnings.GetOrCreate(key);
-                loggedWarnings[key]++;
+                int count = CountAndIncrement(loggedWarnings, key);
 
                 if (count > 0)
                     return;
@@ -351,6 +353,25 @@ namespace QuizCanners.Utils
                     Debug.LogWarning(action());
             }
 
+            // The text is made from the key, and only for the first call with that key: a caller on a hot path passes a
+            // lambda that captures nothing, so a repeated call builds no string and allocates nothing.
+            public static void LogWarningOnceForKey(string key, Func<string, string> messageFromKey, Object target = null)
+            {
+                if (key.IsNullOrEmpty())
+                {
+                    Debug.LogError("Chill Key is Null: " + messageFromKey(key));
+                    return;
+                }
+
+                if (CountAndIncrement(loggedWarnings, key) > 0)
+                    return;
+
+                if (target)
+                    Debug.LogWarning(messageFromKey(key), target);
+                else
+                    Debug.LogWarning(messageFromKey(key));
+            }
+
             public static void LogWarningOnce(string msg, string key, Object target = null)
             {
                 if (key.IsNullOrEmpty())
@@ -359,8 +380,7 @@ namespace QuizCanners.Utils
                     return;
                 }
 
-                int count = loggedWarnings.GetOrCreate(key);
-                loggedWarnings[key]++;
+                int count = CountAndIncrement(loggedWarnings, key);
 
                 if (count > 0)
                     return;
@@ -379,8 +399,7 @@ namespace QuizCanners.Utils
                     return;
                 }
 
-                int count = loggedWarnings.GetOrCreate(key);
-                loggedWarnings[key]++;
+                int count = CountAndIncrement(loggedWarnings, key);
 
                 if (count > 4 && !Mathf.IsPowerOfTwo(count))
                     return;
@@ -401,8 +420,7 @@ namespace QuizCanners.Utils
                     return;
                 }
 
-                int count = loggedErrors.GetOrCreate(key);
-                loggedErrors[key]++;
+                int count = CountAndIncrement(loggedErrors, key);
 
                 if (count > 4 && !Mathf.IsPowerOfTwo(count))
                     return;
@@ -415,6 +433,78 @@ namespace QuizCanners.Utils
                     Debug.LogError(logText);
             }
 
+            // Enum-keyed variants: no key string to build or hash at the call site, counted per enum type and value.
+            // Prefer these in loops and per-frame paths; the messages are built only when the log is actually written.
+            private static class EnumCounts<T> where T : unmanaged, Enum
+            {
+                internal static readonly Dictionary<T, int> Errors = new();
+                internal static readonly Dictionary<T, int> Warnings = new();
+                internal static readonly Dictionary<T, int> Infos = new();
+            }
+
+            private static int CountAndIncrement<T>(bool error, T key) where T : unmanaged, Enum
+            {
+                var counts = error ? EnumCounts<T>.Errors : EnumCounts<T>.Warnings;
+                lock (loggedCountsLock)
+                {
+                    counts.TryGetValue(key, out int count);
+                    counts[key] = count + 1;
+                    return count;
+                }
+            }
+
+            private static int CountAndIncrementInfo<T>(T key) where T : unmanaged, Enum
+            {
+                var counts = EnumCounts<T>.Infos;
+                lock (loggedCountsLock)
+                {
+                    counts.TryGetValue(key, out int count);
+                    counts[key] = count + 1;
+                    return count;
+                }
+            }
+
+            private static bool ShouldWriteExp(int count) => count <= 4 || Mathf.IsPowerOfTwo(count);
+
+            public static void LogErrorOnce<T>(T key, Func<string> message, Object target = null) where T : unmanaged, Enum
+            {
+                if (CountAndIncrement(true, key) > 0) return;
+                Debug.LogError(message(), target);
+            }
+
+            public static void LogWarningOnce<T>(T key, Func<string> message, Object target = null) where T : unmanaged, Enum
+            {
+                if (CountAndIncrement(false, key) > 0) return;
+                Debug.LogWarning(message(), target);
+            }
+
+            public static void LogErrorsExpOnly<T>(T key, Func<string> message, Object target = null) where T : unmanaged, Enum
+            {
+                int count = CountAndIncrement(true, key);
+                if (!ShouldWriteExp(count)) return;
+                Debug.LogError((count > 0 ? "{0} times: ".F(count) : "") + message(), target);
+            }
+
+            public static void LogWarningsExpOnly<T>(T key, Func<string> message, Object target = null) where T : unmanaged, Enum
+            {
+                int count = CountAndIncrement(false, key);
+                if (!ShouldWriteExp(count)) return;
+                Debug.LogWarning((count > 0 ? "{0} times: ".F(count) : "") + message(), target);
+            }
+
+            public static void LogInfoExpOnly<T>(T key, Func<string> message, Object target = null) where T : unmanaged, Enum
+            {
+                int count = CountAndIncrementInfo(key);
+                if (!ShouldWriteExp(count)) return;
+                Debug.Log((count > 0 ? "{0} times: ".F(count) : "") + message(), target);
+            }
+
+            public static void LogExceptionExpOnly<T>(Exception ex, T key, Object target = null) where T : unmanaged, Enum
+            {
+                if (!ShouldWriteExp(CountAndIncrement(true, key))) return;
+                Debug.LogException(ex, target);
+            }
+
             public static void LogExceptionExpOnly(Exception ex, string key, Object target = null)
             {
                 if (key.IsNullOrEmpty())
@@ -423,8 +513,7 @@ namespace QuizCanners.Utils
                     return;
                 }
 
-                int count = loggedErrors.GetOrCreate(key);
-                loggedErrors[key]++;
+                int count = CountAndIncrement(loggedErrors, key);
 
                 if (count > 4 && !Mathf.IsPowerOfTwo(count))
                     return;

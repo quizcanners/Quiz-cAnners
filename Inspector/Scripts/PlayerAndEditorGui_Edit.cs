@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using QuizCanners.Utils;
 using UnityEngine;
 
@@ -112,11 +112,6 @@ namespace QuizCanners.Inspect
             return ChangesToken.False;
         }
 
-       /* public static ChangesToken Edit(this TextLabel label, ref Quaternion qt)
-        {
-            Write(label, 0.33f);
-            return Edit(ref qt);
-        }*/
 
         public static ChangesToken Edit(ref Quaternion qt)
         {
@@ -221,14 +216,10 @@ namespace QuizCanners.Inspect
                 return PegiEditorOnly.Edit_Range(label, ref from, ref to, min: min, max: max);
 #endif
 
-            var changes = ChangeTrackStart();
+            label.label = $"{label.label} ({QcSharp.ToReadableString(from)} - {QcSharp.ToReadableString(to)})";
+            label.width = -1;
             label.TryWrite().NL();
-            using (Indent())
-            {
-                "From".ConstL().Edit(ref from, min, to).NL();
-                "To".ConstL().Edit(ref to, from, max).NL();
-            }
-            return changes;
+            return Edit_Range(ref from, ref to, min, max);
         }
 
         public static ChangesToken Edit_Range(ref float from, ref float to, float min, float max)
@@ -239,10 +230,13 @@ namespace QuizCanners.Inspect
 #endif
 
             var changes = ChangeTrackStart();
+            NL();
             using (Indent())
             {
-                "From".ConstL().Edit(ref from, min, to).NL();
-                "To".ConstL().Edit(ref to, from, max).NL();
+                "From".PL(50).Write();
+                Edit(ref from, min, to).NL();
+                "To".PL(50).Write();
+                Edit(ref to, from, max).NL();
             }
             return changes;
         }
@@ -531,30 +525,34 @@ namespace QuizCanners.Inspect
 
         public static ChangesToken Edit_Enum<T>(ref T current, System.Func<T, object> nameGetter, int width)
         {
+            if (Readout.Active) { Readout.Value("Value".PL(), (object)current == null ? null : current.ToString()); return ChangesToken.False; }
             return EditEnum_Internal(ref current, typeof(T), nameGetter, width: width);
         }
 
         public static ChangesToken Edit_Enum<T>(this TextLabel label, ref T current, int valueWidth)
         {
+            if (Readout.Active) { Readout.Value(label, (object)current == null ? null : current.ToString()); return ChangesToken.False; }
             Write(label, defaultWidthFraction: 0.33f);
             return Edit_Enum(ref current, width: valueWidth);
         }
 
         public static ChangesToken Edit_Enum<T>(this TextLabel label, ref T current, System.Func<T, object> nameGetter, int valueWidth = -1, bool forceDefalt = false)
         {
+            if (Readout.Active) { Readout.Value(label, (object)current == null ? null : current.ToString()); return ChangesToken.False; }
             Write(label, defaultWidthFraction: 0.33f);
             return EditEnum_Internal(ref current, typeof(T), nameGetter, width: valueWidth, forceDefalt: forceDefalt);
         }
 
         public static ChangesToken Edit_Enum<T>(this TextLabel text, ref T eval)
         {
+            if (Readout.Active) { Readout.Value(text, (object)eval == null ? null : eval.ToString()); return ChangesToken.False; }
             Write(text, defaultWidthFraction: 0.33f);
             return Edit_Enum(ref eval);
         }
 
         public static ChangesToken Edit_Enum<T>(this TextLabel text, ref T eval, List<T> excludeValues)
         {
-          //  Write(text, defaultWidthFraction: 0.33f);
+            if (Readout.Active) { Readout.Value(text, (object)eval == null ? null : eval.ToString()); return ChangesToken.False; }
 
             var changes = pegi.ChangeTrackStart();
 
@@ -570,21 +568,21 @@ namespace QuizCanners.Inspect
 
             text.Select(ref eval, toInclude);
 
-            //foreach (var val in excludeValues)
               //  allValues.Rem
 
             return changes;
-            //return Edit_Enum(ref eval);
         }
 
         public static ChangesToken Edit_Enum<T>(this TextLabel label, ref int current, List<int> options)
         {
+            if (Readout.Active) { Readout.Value(label, (object)current == null ? null : current.ToString()); return ChangesToken.False; }
             Write(label, defaultWidthFraction: 0.33f);
             return EditEnum_Internal<T>(ref current, options);
         }
 
         public static ChangesToken Edit_Enum<T>(ref T eval, int width = -1)
         {
+            if (Readout.Active) { Readout.Value("Value".PL(), (object)eval == null ? null : eval.ToString()); return ChangesToken.False; }
             try
             {
                 int val = Enum_Utils.ConvertEnumToInt(eval, out var underType);
@@ -622,6 +620,7 @@ namespace QuizCanners.Inspect
 
         public static ChangesToken Edit_Enum<T>(this TextLabel label, ref int current, int valueWidth = -1)
         {
+            if (Readout.Active) { Readout.Value(label, (object)current == null ? null : current.ToString()); return ChangesToken.False; }
             Write(label, 0.33f);
             return Edit_Enum(typeof(T), ref current, width: valueWidth);
         }
@@ -631,14 +630,6 @@ namespace QuizCanners.Inspect
             Write(label, 0.33f);
             return Edit_Enum(type, ref current,  width: valueWidth);
         }
-        /*
-          if (Select(ref current, display: display, from.Count, GetArrayAndInd))
-            {
-                SelectCache.Dictionary.Clear();
-                currentValue = from[keysList[current]];
-                return ChangesToken.True;
-            }
-        */
 
         public static ChangesToken Edit_Enum(System.Type type, ref int currentValue, int width = -1, bool showIndex = false) 
         {
@@ -650,8 +641,6 @@ namespace QuizCanners.Inspect
 
             if (Select(ref currentIndex, display: currentName, values.Length, GetArrayAndInd))
             {
-                //var curValue = values.GetValue(currentIndex);
-                // System.Type underType = System.Enum.GetUnderlyingType(type);
                 currentValue = Enum_Utils.ConvertEnumToInts(type)[currentIndex];//Enum_Utils.ConvertEnumToInt(curValue, type); //  values[currentIndex];
                 return ChangesToken.True;
             }
@@ -787,7 +776,6 @@ namespace QuizCanners.Inspect
         private static ChangesToken EditEnum_Internal<T>(ref T value, System.Type type, System.Func<T, object> nameGetter, int width = -1, bool showIndex = false, bool forceDefalt = false)
         {
 
-           // var current = System.Convert.ToInt32(value);
 
             CheckLine();
             var tmpVal = -1;
@@ -797,8 +785,6 @@ namespace QuizCanners.Inspect
 
             for (var i = 0; i < val.Length; i++)
             {
-               // if (names[i].Contains(val[i].ToString()) == false)
-               // {
                     string name;
 
                     try 
@@ -810,7 +796,6 @@ namespace QuizCanners.Inspect
                     }
 
                     names[i] = showIndex ? ("{0}:".F(val[i]) + name) : name;
-               // }
                 if (val[i].Equals(value))
                     tmpVal = i;
             }
@@ -863,7 +848,6 @@ namespace QuizCanners.Inspect
             {
                 eval = Enum_Utils.ConvertIntToEnum<T>(val);
                 //TODO: Convert correctly here
-                //eval = (T)((object)val);
                 return ChangesToken.True;
             }
 
@@ -887,7 +871,6 @@ namespace QuizCanners.Inspect
 
             int[] values = Enum_Utils.ConvertEnumToInts(type);
 
-           // var values = (int[])System.Enum.GetValues(type);
 
             Dictionary<int, string> sortedNames = new();
 

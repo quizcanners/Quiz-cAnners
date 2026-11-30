@@ -40,13 +40,6 @@ namespace QuizCanners.Utils
 
             public bool TryChange_ByResult(bool v) => _enableGate.TryChange(v);
             
-            /*
-            public bool IsEnabled(float value) 
-            {
-                var isEnabled = IsEnabled_Internal(value);
-                _enableGate.TryChange(isEnabled);
-                return isEnabled;
-            }*/
 
             public bool TryChange(float value, out bool isEnabled) 
             {
@@ -80,12 +73,6 @@ namespace QuizCanners.Utils
                 float mid = (_disableAt + _enableAt) * 0.5f;
                 float diff = Mathf.Abs(_disableAt - mid);
 
-                /*
-                "Value".ConstL().Edit(ref _testValue, mid - diff*2, mid + diff*2);
-                if (TryChange(_testValue, out bool isEnabled)) 
-                {
-                    Debug.Log("Changed");
-                }*/
 
                 (_enableGate.CurrentValue ? Icon.Active : Icon.InActive).Draw().NL();
 
@@ -673,6 +660,177 @@ namespace QuizCanners.Utils
 
                 _value = QcLerp.LerpBySpeed(_value, 1, _speed, unscaledTime: _unscaledTime);
                 _lastFrame = Time.frameCount;
+            }
+        }
+
+        // Checkpoints retain the user's choice and its version, never the default from code.
+        [Serializable]
+        public struct DefaultableFloat
+        {
+            public enum ValueSource { Uninitialized, Default, User }
+
+            public ValueSource Source;
+            public int Version;
+            public float UserValue;
+
+            public float GetValue(float defaultValue, int version)
+            {
+                if (Source == ValueSource.User && Version == version &&
+                    !float.IsNaN(UserValue) && !float.IsInfinity(UserValue))
+                    return UserValue;
+
+                Source = ValueSource.Default;
+                Version = version;
+                UserValue = 0;
+                return defaultValue;
+            }
+
+            public void SetValue(float value, int version)
+            {
+                Version = version;
+                if (float.IsNaN(value) || float.IsInfinity(value))
+                {
+                    Source = ValueSource.Default;
+                    UserValue = 0;
+                    return;
+                }
+
+                Source = ValueSource.User;
+                UserValue = value;
+            }
+        }
+
+        // The containing checkpoint keeps its existing bool field and these intent/version fields.
+        [Serializable]
+        public struct DefaultableBool
+        {
+            public enum ValueSource { Uninitialized, Default, User }
+            public ValueSource Source;
+            public int Version;
+
+            public bool Apply(ref bool value, bool defaultValue, int version)
+            {
+                bool changed = Version != version || Source is not (ValueSource.Default or ValueSource.User);
+                if (changed)
+                {
+                    Source = ValueSource.Default;
+                    Version = version;
+                }
+                if (Source == ValueSource.Default && value != defaultValue)
+                {
+                    value = defaultValue;
+                    changed = true;
+                }
+                return changed;
+            }
+
+            public void SetValue(ref bool target, bool value, int version)
+            {
+                Source = ValueSource.User;
+                Version = version;
+                target = value;
+            }
+        }
+
+        // A bool PlayerPref saved only when the user sets it, so the fallback in code can change
+        // between builds. Changing the version erases a saved choice, records the new version and
+        // returns to the fallback. A saved value without a version key counts as version 0.
+        [Serializable]
+        public class VersionedFallbackPreference : IPEGI
+        {
+            [SerializeField] private string _key;
+            [SerializeField] private bool _fallback;
+            [SerializeField] private int _version;
+
+            [NonSerialized] private bool _loaded;
+            [NonSerialized] private bool _setByUser;
+            [NonSerialized] private bool _userValue;
+
+            public bool Fallback => _fallback;
+
+            public bool SetByUser
+            {
+                get
+                {
+                    Load();
+                    return _setByUser;
+                }
+            }
+
+            public bool TryGetUserValue(out bool value)
+            {
+                Load();
+                value = _userValue;
+                return _setByUser;
+            }
+
+            public bool GetValue() => TryGetUserValue(out bool value) ? value : _fallback;
+
+            public void SetValue(bool value)
+            {
+                _loaded = true;
+                _setByUser = true;
+                _userValue = value;
+                QcPlayerPrefs.SetInt(_key, value ? 1 : 0);
+                QcPlayerPrefs.SetInt(VersionKey, _version);
+            }
+
+            public void ResetToFallback()
+            {
+                _loaded = true;
+                _setByUser = false;
+                QcPlayerPrefs.DeleteKey(_key);
+                QcPlayerPrefs.SetInt(VersionKey, _version);
+            }
+
+            private string VersionKey => _key + "_version";
+
+            private void Load()
+            {
+                if (_loaded)
+                    return;
+
+                _loaded = true;
+                if (!PlayerPrefs.HasKey(_key))
+                {
+                    if (!PlayerPrefs.HasKey(VersionKey) || PlayerPrefs.GetInt(VersionKey) != _version)
+                        QcPlayerPrefs.SetInt(VersionKey, _version);
+                    return;
+                }
+
+                if (PlayerPrefs.GetInt(VersionKey, 0) != _version)
+                {
+                    ResetToFallback();
+                    return;
+                }
+
+                _setByUser = true;
+                _userValue = PlayerPrefs.GetInt(_key, 0) > 0;
+            }
+
+            public pegi.ChangesToken Inspect_Toggle(string label) => Inspect_Toggle(label, GetValue());
+
+            // For a fallback decided at runtime (for example by device), pass the effective value.
+            public pegi.ChangesToken Inspect_Toggle(string label, bool effectiveValue)
+            {
+                var changes = pegi.ChangeTrackStart();
+
+                if (label.PL().ToggleIcon(ref effectiveValue))
+                    SetValue(effectiveValue);
+
+                if (SetByUser && Icon.Refresh.Click(toolTip: "Return to the default for this build"))
+                    ResetToFallback();
+
+                return changes;
+            }
+
+            void IPEGI.Inspect() => Inspect_Toggle(_key);
+
+            public VersionedFallbackPreference(string key, bool fallback = false, int version = 0)
+            {
+                _key = key;
+                _fallback = fallback;
+                _version = version;
             }
         }
     }

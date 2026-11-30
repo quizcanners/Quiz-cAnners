@@ -1,4 +1,3 @@
-using NUnit.Framework.Constraints;
 using QuizCanners.Utils;
 using System;
 using UnityEngine;
@@ -45,19 +44,20 @@ namespace QuizCanners.Inspect
                 bool isFocused = _latestActualFocused == controlName;
 
 #if UNITY_IOS || UNITY_ANDROID
-                bool keyboardClosed =
-                    _editingControl == controlName &&
-                    _wasKeyboardVisible &&
-                    !TouchScreenKeyboard.visible;
-
-                _wasKeyboardVisible = TouchScreenKeyboard.visible;
-
-                if (keyboardClosed)
+                if (_editingControl == controlName)
                 {
-                    GUI.FocusControl(null);
-                    currentFocused.ValueIsDefined = false;
-                    _editingControl = null;
-                    return EditState.Ended;
+                    bool keyboardVisible = TouchScreenKeyboard.visible;
+                    bool keyboardClosed =
+                        _wasKeyboardVisible && !keyboardVisible;
+                    _wasKeyboardVisible = keyboardVisible;
+
+                    if (keyboardClosed)
+                    {
+                        GUI.FocusControl(null);
+                        currentFocused.ValueIsDefined = false;
+                        _editingControl = null;
+                        return EditState.Ended;
+                    }
                 }
 #endif
 
@@ -115,7 +115,10 @@ namespace QuizCanners.Inspect
             CheckLine();
 
             if (ClickUnFocus((state ? "[Hide] {0}..." : ">{0} [Show]").F(txt).PL()))
+            {
                 state = !state;
+                GameView.LatestEvent = state ? LatestInteractionEvent.FoldOut : LatestInteractionEvent.FoldIn;
+            }
 
 
             FoldoutManager.isFoldedOutOrEntered = new StateToken(state);
@@ -136,7 +139,8 @@ namespace QuizCanners.Inspect
 
             IsFoldedOutOrEntered = (selected == current);
 
-            if (ClickUnFocus((FoldoutManager.isFoldedOutOrEntered ? "[Hide] {0}..." : ">{0} [Show]").F(txt.label).PL()).IgnoreChanges(LatestInteractionEvent.Enter))
+            if (ClickUnFocus((FoldoutManager.isFoldedOutOrEntered ? "[Hide] {0}..." : ">{0} [Show]").F(txt.label).PL())
+                .IgnoreChanges(FoldoutManager.isFoldedOutOrEntered ? LatestInteractionEvent.FoldIn : LatestInteractionEvent.FoldOut))
             {
                 if (FoldoutManager.isFoldedOutOrEntered)
                     selected = -1;
@@ -158,12 +162,12 @@ namespace QuizCanners.Inspect
             {
                 if (isFoldedOut)
                 {
-                    if (Icon.FoldedOut.ClickUnFocus(text, 30).IgnoreChanges(LatestInteractionEvent.Exit))
+                    if (Icon.FoldedOut.ClickUnFocus(text, 30).IgnoreChanges(LatestInteractionEvent.FoldIn))
                         FoldoutManager.FoldInNow();
                 }
                 else
                 {
-                    if (ico.Click(text).IgnoreChanges(LatestInteractionEvent.Enter))
+                    if (ico.Click(text).IgnoreChanges(LatestInteractionEvent.FoldOut))
                         FoldoutManager.FoldOutNow();
                 }
             }
@@ -193,12 +197,12 @@ namespace QuizCanners.Inspect
 
             if (state)
             {
-                if (Icon.FoldedOut.ClickUnFocus(text, 30).IgnoreChanges(LatestInteractionEvent.Exit))
+                if (Icon.FoldedOut.ClickUnFocus(text, 30).IgnoreChanges(LatestInteractionEvent.FoldIn))
                     state = false;
             }
             else
             {
-                if (pegi.Click(tex, text).IgnoreChanges(LatestInteractionEvent.Enter))
+                if (pegi.Click(tex, text).IgnoreChanges(LatestInteractionEvent.FoldOut))
                     state = true;
             }
             return new StateToken(state);
@@ -212,7 +216,6 @@ namespace QuizCanners.Inspect
 
 
 
-        //  private static int editedFloatIndex = -1;
 
         internal static class FoldoutManager
         {

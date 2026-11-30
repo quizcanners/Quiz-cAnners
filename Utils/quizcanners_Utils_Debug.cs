@@ -129,7 +129,6 @@ namespace QuizCanners.Utils
                             // const string pattern = @"\b\d{5}\s\d{5}\b";
                             Regex regex = new(_testRegex);
 
-                            //MatchCollection matches = regexp.Matches(_testString);
                             MatchCollection matches = regex.Matches(_testRegex);
 
                             for (int i = 0; i < matches.Count; i++)

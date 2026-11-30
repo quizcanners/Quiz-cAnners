@@ -21,10 +21,12 @@ namespace QuizCanners.Utils
             {
                 get 
                 {
-                    if (_triedToGet)
+                    // The cache is valid only while it still mirrors the serialized _asset (picker, undo, clear).
+                    if (_triedToGet && (UnityEngine.Object)_assetAsScene == _asset)
                         return _assetAsScene;
 
                     _triedToGet = true;
+                    _assetAsScene = null;
 
                     try
                     {
@@ -70,12 +72,22 @@ namespace QuizCanners.Utils
 #endif
 
 #if UNITY_EDITOR
-            public void SetScene_Editor(UnityEditor.SceneAsset asset) 
+            // First assignment, replacement and clear all refresh the cache and the path together.
+            private void AssignAsset_Editor(UnityEditor.SceneAsset asset)
             {
                 _asset = asset;
+                _assetAsScene = asset;
                 _triedToGet = true;
-                ScenePath = GetAssetPath();
+                ScenePath = asset ? UnityEditor.AssetDatabase.GetAssetPath(asset) : "";
             }
+
+            public void SetScene_Editor(UnityEditor.SceneAsset asset)
+            {
+                AssignAsset_Editor(asset);
+            }
+
+            // The serialized asset's own path, read without the lazy reload from ScenePath, so a reader sees whether path and asset agree.
+            public string SerializedAssetPath_Editor => _asset ? UnityEditor.AssetDatabase.GetAssetPath(_asset) : "";
 #endif
 
             #region Inspector
@@ -85,7 +97,7 @@ namespace QuizCanners.Utils
                 {
 #if UNITY_EDITOR
                     var ass = Asset;
-                    pegi.Edit(ref ass).OnChanged(()=> _asset = ass);
+                    pegi.Edit(ref ass).OnChanged(() => AssignAsset_Editor(ass));
 #endif
                     Inspect_SceneVaidity();
                 }

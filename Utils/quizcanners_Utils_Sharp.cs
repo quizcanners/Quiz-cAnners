@@ -5,7 +5,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq.Expressions;
-using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using UnityEngine;
@@ -20,6 +19,22 @@ namespace QuizCanners.Utils
 
     public static partial class QcSharp
     {
+        internal static string GetPropertyName<T>(Expression<Func<T>> memberExpression)
+        {
+            System.Reflection.MemberInfo member = ((MemberExpression)memberExpression.Body).Member;
+
+            string name;
+
+            switch (member.MemberType)
+            {
+                case System.Reflection.MemberTypes.Field: name = member.Name; break;
+                case System.Reflection.MemberTypes.Property: name = "m_{0}{1}".F(char.ToUpper(member.Name[0]), member.Name[1..]); break;
+                default: "Not Impl {0}".F(member.MemberType.ToString().SimplifyTypeName()).PL(90).Write(); return null;
+            }
+
+            return name;
+        }
+
         private static readonly Dictionary<Type, string> s_typeDisplayNameCache = new();
         private static readonly Dictionary<string, string> s_addSpacesToSentenceCache = new();
         private static readonly Dictionary<string, string> s_addSpacesToSentencePreserveCache = new();
@@ -54,7 +69,6 @@ namespace QuizCanners.Utils
                     .Append("</")
                     .Append(tag)
                     .Append('>');
-                // content.IsNullOrEmpty() ? "" : "<{0}={1}>{2}</{0}>".F(tag, tagValue, content);
             }
 
 
@@ -149,19 +163,8 @@ namespace QuizCanners.Utils
             var objType = obj.GetType();
 
             var dl = Migration.ICfgExtensions.TryGetDerivedClasses(typeof(T));
-            if (dl != null)
-            {
-                if (!dl.Contains(objType))
-                    return false;
-            }
-            else
-            {
-
-                var tc = Migration.TaggedTypes<T>.DerrivedList;
-
-                if (tc != null && !tc.Types.Contains(objType))
-                    return false;
-            }
+            if (dl != null && !dl.Contains(objType))
+                return false;
 
             return !onlyIfNew || !list.Contains(conv);
         }
@@ -589,11 +592,6 @@ namespace QuizCanners.Utils
         // public static bool IsNullOrEmpty(this ICollection collection)
         //  => collection == null || collection.Count == 0;
 
-        /*
-        public static bool IsNullOrEmpty(this ICollection list) => list == null || list.Count == 0;
-
-        public static bool IsNullOrEmpty<T>(this HashSet<T> hashSet) => hashSet == null || hashSet.Count == 0;
-        */
         public static void SetContains(this HashSet<int> vals, int index, bool contains)
         {
             if (contains)
@@ -770,7 +768,6 @@ namespace QuizCanners.Utils
         {
             if (dic == null || key == null) 
             {
-                //Debug.LogError("Dictionary of {0}{1} {2} for key {3}".F(nameof(TKey), nameof(TValue), (dic == null ? "IS NULL" : ""), key.GetNameForInspector()));
                 return default;
             }
             TValue value;
@@ -782,7 +779,6 @@ namespace QuizCanners.Utils
         {
             if (dic == null || key == null)
             {
-                //Debug.LogError("Dictionary of {0}{1} {2} for key {3}".F(nameof(TKey), nameof(TValue), (dic == null ? "IS NULL" : ""), key.GetNameForInspector()));
                 return default;
             }
 
@@ -1087,12 +1083,6 @@ namespace QuizCanners.Utils
 
                 i = indexOfWord;
 
-                /*
-                if ((i - lineStart) > maxLineLength - 16) //i > 0 && i % maxLineLength == 0)
-                {
-                    lineStart = i;
-                    formattedName.Append('\n');
-                }*/
             }
 
             return formattedName.ToString();
@@ -1478,49 +1468,42 @@ namespace QuizCanners.Utils
             return result;
         }
 
-        private static int LevenshteinDistance(this string s, string t)
+        public static int LevenshteinDistance(this string s, string t)
         {
-
             if (s == null || t == null)
             {
                 Debug.Log("Compared string is null: " + (s == null) + " " + (t == null));
                 return 999;
             }
+            if (s.Equals(t)) return 0;
+            if (s.Length == 0) return t.Length;
+            if (t.Length == 0) return s.Length;
+            return s.LevenshteinDistance(t, new int[t.Length + 1], new int[t.Length + 1]);
+        }
 
-            if (s.Equals(t))
-                return 0;
-
-            var n = s.Length;
-            var m = t.Length;
-
-            if (n == 0)
-                return m;
-
-            if (m == 0)
-                return n;
-
-            var previous = new int[m + 1];
-            var current = new int[m + 1];
-
-            for (var j = 0; j <= m; j++)
-                previous[j] = j;
-
-            for (var i = 1; i <= n; i++)
+        // Reuse caller-owned work rows when matching many names; optionally compare only a prefix.
+        public static int LevenshteinDistance(this string s, string t, int[] previous, int[] current,
+            bool ignoreCase = false, int comparedLength = -1)
+        {
+            if (s == null || t == null) return 999;
+            int n = comparedLength < 0 ? s.Length : Math.Min(s.Length, comparedLength);
+            int m = t.Length;
+            if (previous == null || current == null || ReferenceEquals(previous, current)
+                || previous.Length <= m || current.Length <= m)
+                throw new ArgumentException("Distance work rows must be distinct and fit the query.");
+            for (int j = 0; j <= m; j++) previous[j] = j;
+            for (int i = 1; i <= n; i++)
             {
                 current[0] = i;
-
-                for (var j = 1; j <= m; j++)
+                char left = ignoreCase ? char.ToUpperInvariant(s[i - 1]) : s[i - 1];
+                for (int j = 1; j <= m; j++)
                 {
-                    var cost = (t[j - 1] == s[i - 1]) ? 0 : 1;
-
-                    current[j] = Math.Min(
-                        Math.Min(previous[j] + 1, current[j - 1] + 1),
-                        previous[j - 1] + cost);
+                    char right = ignoreCase ? char.ToUpperInvariant(t[j - 1]) : t[j - 1];
+                    int cost = left == right ? 0 : 1;
+                    current[j] = Math.Min(Math.Min(previous[j] + 1, current[j - 1] + 1), previous[j - 1] + cost);
                 }
-
                 (previous, current) = (current, previous);
             }
-
             return previous[m];
         }
 
@@ -1567,74 +1550,6 @@ namespace QuizCanners.Utils
         {
             public static readonly string[] Names = Enum.GetNames(typeof(T));
             public static readonly Array Values = Enum.GetValues(typeof(T));
-        }
-
-        internal static string GetPropertyName<T>(Expression<Func<T>> memberExpression)
-        {
-            System.Reflection.MemberInfo member = ((MemberExpression)memberExpression.Body).Member;
-
-            string name;
-
-            switch (member.MemberType)
-            {
-                case System.Reflection.MemberTypes.Field: name = member.Name; break;
-                case System.Reflection.MemberTypes.Property: name = "m_{0}{1}".F(char.ToUpper(member.Name[0]), member.Name[1..]); break;
-                default: "Not Impl {0}".F(member.MemberType.ToString().SimplifyTypeName()).PL(90).Write(); return null;
-            }
-
-            return name;
-        }
-
-        public static string TRIM_TO_UPPER_KEY(this string name)
-        {
-            if (string.IsNullOrEmpty(name))
-                return string.Empty;
-
-            int start = 0;
-            int end = name.Length - 1;
-
-            while (start <= end && !IsNameChar(name[start]))
-                start++;
-
-            while (end >= start && !IsNameChar(name[end]))
-                end--;
-
-            if (start > end)
-                return string.Empty;
-
-            int length = end - start + 1;
-
-            return string.Create(length, (name, start), static (span, state) =>
-            {
-                string source = state.name;
-                int src = state.start;
-
-                for (int i = 0; i < span.Length; i++)
-                {
-                    char c = source[src + i];
-
-                    // Fast ASCII uppercase
-                    if ((uint)(c - 'a') <= ('z' - 'a'))
-                        c = (char)(c - 32);
-                    else
-                        c = char.ToUpperInvariant(c);
-
-                    span[i] = c;
-                }
-            });
-        }
-
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static bool IsNameChar(char c)
-        {
-            // Fast ASCII path first
-            if ((uint)(c - 'A') <= ('Z' - 'A')) return true;
-            if ((uint)(c - 'a') <= ('z' - 'a')) return true;
-            if ((uint)(c - '0') <= ('9' - '0')) return true;
-            if (c == '_') return true; // keep underscore if you want
-
-            // Fallback for Unicode letters/digits
-            return char.IsLetterOrDigit(c);
         }
 
         private class DisposableActionToken : IDisposable

@@ -56,7 +56,6 @@ namespace QuizCanners.Inspect
 
             if (int.TryParse(newval, out int newValue))
                 val = (byte)Mathf.Clamp(newValue, byte.MinValue, byte.MaxValue);
-            //val = (byte) newValue;
 
             return ChangesToken.True;
         }
@@ -262,10 +261,9 @@ namespace QuizCanners.Inspect
 
         }
 
-        private static int editedInteger;
-
         public static ChangesToken Edit_Delayed(ref int val, int width = -1)
         {
+            if (Readout.Active) { Readout.Value("Value".PL(), val); return ChangesToken.False; }
 
 #if UNITY_EDITOR
             if (!PaintingGameViewUI)
@@ -273,43 +271,23 @@ namespace QuizCanners.Inspect
 
 #endif
 
-            //_elementIndex++;
+            // Edited as text, like float and double. On touch screens the keyboard's text reaches
+            // the field only in Repaint and a change is reported only as the keyboard closes; the
+            // text edit keeps that text, while a number parsed only on change could lose it.
+            var tmp = val.ToString();
 
-            CheckLine();
+            if (!Edit_Delayed(ref tmp))
+                return ChangesToken.False;
 
-            switch (Focus.IsCurrentlyFocusedElement("editInteger")) 
-            {
-                case Focus.EditState.Started:
+            if (int.TryParse(tmp, out int newValue))
+                val = newValue;
 
-                    editedInteger = val;
-                    Edit(ref editedInteger).IgnoreChanges();
-                    return ChangesToken.False;
-
-                case Focus.EditState.IsFocused:
-
-                    Edit(ref editedInteger).IgnoreChanges();
-                    return ChangesToken.False;
-
-                case Focus.EditState.PressedEnter:
-                case Focus.EditState.Ended:
-
-                    Edit(ref editedInteger);
-                    val = editedInteger;
-                    return SetChangedTrue_Internal();
-
-                default:
-
-                    var tmp = val;
-                    if (Edit(ref tmp).IgnoreChanges())
-                    {
-                        editedInteger = tmp;
-                    };
-                    return ChangesToken.False;
-            }
+            return ChangesToken.True;
         }
 
         public static ChangesToken Edit_Delayed(this TextLabel label, ref int val)
         {
+            if (Readout.Active) { Readout.Value(label, val); return ChangesToken.False; }
             label.FallbackHint = () => Msg.EditDelayed_HitEnter.GetText();
             label.Write();
             return Edit_Delayed(ref val);
@@ -317,6 +295,7 @@ namespace QuizCanners.Inspect
 
         public static ChangesToken Edit_Delayed(this TextLabel label, ref int val, int valueWidth)
         {
+            if (Readout.Active) { Readout.Value(label, val); return ChangesToken.False; }
             label.FallbackHint = ()=> Msg.EditDelayed_HitEnter.GetText();
             label.Write();
             return Edit_Delayed(ref val, width: valueWidth);
@@ -324,6 +303,11 @@ namespace QuizCanners.Inspect
 
         public static ChangesToken Edit(this TextLabel label, ref int val)
         {
+            if (currentMode == PegiPaintingMode.Readout)
+            {
+                Readout.Value(label, val);
+                return ChangesToken.False;
+            }
             switch (currentMode) 
             {
                 #if UNITY_EDITOR
@@ -445,6 +429,11 @@ namespace QuizCanners.Inspect
 
         public static ChangesToken Edit(this TextLabel label, ref long val)
         {
+            if (currentMode == PegiPaintingMode.Readout)
+            {
+                Readout.Value(label, val);
+                return ChangesToken.False;
+            }
             #if UNITY_EDITOR
                     if (!PaintingGameViewUI)
                         return PegiEditorOnly.Edit(label, ref val);
@@ -452,8 +441,6 @@ namespace QuizCanners.Inspect
 
             label.TryWrite();
             return Edit(ref val);
-            // Write(label);
-            // return Edit(ref val);
         }
 
         public static ChangesToken Edit(this TextLabel label, ref long val, long min, long max)
@@ -491,17 +478,6 @@ namespace QuizCanners.Inspect
 
             return Edit_Delayed(ref val);
 
-            /*
-            _START();
-            var newval = GUILayout.TextField(val.ToString(CultureInfo.InvariantCulture), Utils.GuiMaxWidthOption);
-
-            if (!_END()) return ChangesToken.False;
-
-            float newValue;
-            if (float.TryParse(newval, out newValue))
-                val = newValue;
-
-            return SetChangedTrue_Internal();*/
         }
 
         public static ChangesToken Edit(ref float val, int width)
@@ -511,35 +487,19 @@ namespace QuizCanners.Inspect
             if (!PaintingGameViewUI)
                 return PegiEditorOnly.Edit(ref val, width);
 #endif
-            /*
-            _START();
-            var tmp = val.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            var newOne = GUILayout.TextField(tmp, GUILayout.MaxWidth(250));
-
-            if (!newOne.Equals(tmp)) 
-            { 
-            }
-
-            return _END();*/
 
 
             return Edit_Delayed(ref val, updateWhenParced: true);
-            /* _START();
-
-             var newval = GUILayout.TextField(val.ToString(CultureInfo.InvariantCulture), GUILayout.MaxWidth(width));
-
-             if (!_END()) return ChangesToken.False;
-
-             float newValue;
-             if (float.TryParse(newval, out newValue))
-                 val = newValue;
-
-             return SetChangedTrue_Internal();*/
 
         }
 
         public static ChangesToken Edit(this TextLabel label, ref float val)
         {
+            if (currentMode == PegiPaintingMode.Readout)
+            {
+                Readout.Value(label, val);
+                return ChangesToken.False;
+            }
 
 #if UNITY_EDITOR
             if (!PaintingGameViewUI)
@@ -551,6 +511,7 @@ namespace QuizCanners.Inspect
 
         public static ChangesToken Edit(ref float val, float min, float max)
         {
+            if (Readout.Active) { Readout.Value("Value".PL(), val); return ChangesToken.False; }
 #if UNITY_EDITOR
             if (!PaintingGameViewUI)
                 return PegiEditorOnly.Edit(ref val, min, max);
@@ -576,12 +537,14 @@ namespace QuizCanners.Inspect
 
         public static ChangesToken Edit_Delayed(this TextLabel label, ref float val)
         {
+            if (Readout.Active) { Readout.Value(label, val); return ChangesToken.False; }
             Write(label, 0.33f);
             return Edit_Delayed(ref val);
         }
 
         public static ChangesToken Edit_Delayed(ref float val, int width)
         {
+            if (Readout.Active) { Readout.Value("Value".PL(), val); return ChangesToken.False; }
 
 #if UNITY_EDITOR
             if (!PaintingGameViewUI)
@@ -593,6 +556,7 @@ namespace QuizCanners.Inspect
 
         public static ChangesToken Edit_Delayed(ref float val, bool updateWhenParced = false)
         {
+            if (Readout.Active) { Readout.Value("Value".PL(), val); return ChangesToken.False; }
 
 #if UNITY_EDITOR
             if (!PaintingGameViewUI)
@@ -616,85 +580,12 @@ namespace QuizCanners.Inspect
             }
 
             return ChangesToken.False;
-            /*
-            CheckLine();
 
-            switch (Focus.IsCurrentlyFocusedElement("editFloat"))
-            {
-                case Focus.EditState.JustFocused:
-
-                    editedFloat = val.ToString();
-                    Edit(ref editedFloat).IgnoreChanges();
-                    return ChangesToken.False;
-
-                case Focus.EditState.IsFocused:
-
-                    Edit(ref editedFloat).IgnoreChanges();
-                    return ChangesToken.False;
-
-                case Focus.EditState.JustLostFocus:
-
-                    Edit(ref editedFloat);
-                    val = editedFloat;
-                    return SetChangedTrue_Internal();
-
-                default:
-
-                    var tmp = editedFloat;
-                    if (Edit(ref tmp).IgnoreChanges())
-                    {
-                        editedFloat = tmp;
-                    }
-                    ;
-                    return ChangesToken.False;
-            }
-            */
-
-            /*
-            CheckLine();
-
-            bool focused = Focus.IsCurrentlyFocusedElement("editFloat", out var finishedEditing);
-
-
-            var tmp = focused ? editedFloat : val.ToString(System.Globalization.CultureInfo.InvariantCulture);
-
-          //  var controlName = "Float " + _elementIndex;
-          //  GUI.SetNextControlName(controlName);
-
-            if (finishedEditing)
-            {
-                Edit(ref tmp);
-
-                editedFloat = QcSharp.FixDecimalSeparator(editedFloat);
-
-                if (float.TryParse(editedFloat, out float newValue))
-                    val = newValue;
-
-               // editedElementIndex = -1;
-
-                return SetChangedTrue_Internal();
-            }
-
-            if (Edit(ref tmp).IgnoreChanges())
-            {
-                if (updateWhenParced && float.TryParse(tmp, out float tmpVal))
-                    val = tmpVal;
-
-               editedFloat = tmp;
-               // editedElementIndex = _elementIndex;
-            }
-
-            return ChangesToken.False;*/
         }
 
       //  private static string editedFloat;
       
 
-       /* public static ChangesToken edit(this PegiText label, ref float val)
-        {
-            label.TryWrite();
-            return edit(ref val);
-        }*/
 
         public static ChangesToken Edit_Range(this TextLabel label, ref float from, ref float to)
         {
@@ -749,6 +640,7 @@ namespace QuizCanners.Inspect
 
         public static ChangesToken Edit(this TextLabel label, ref float val, float min, float max)
         {
+            if (Readout.Active) { Readout.Value(label, val); return ChangesToken.False; }
             label.FallbackWidthFraction = 0.3f;
 
             max = Mathf.Max(max, val);
@@ -759,6 +651,7 @@ namespace QuizCanners.Inspect
 
         public static ChangesToken Edit(this TextLabel label, ref float val, float min, float max, float defaultValue)
         {
+            if (Readout.Active) { Readout.Value(label, val); return ChangesToken.False; }
             var cahnges = ChangeTrackStart();
             label.Edit(ref val, min, max);
             if (val != defaultValue && Icon.Refresh.Click("Set Default value of {0}".F(defaultValue)))
@@ -829,18 +722,21 @@ namespace QuizCanners.Inspect
 
         public static ChangesToken Edit_Delayed(this TextLabel label, ref double val, int valueWidth)
         {
+            if (Readout.Active) { Readout.Value(label, val); return ChangesToken.False; }
             label.Write();
             return Edit_Delayed(ref val, width: valueWidth);
         }
 
         public static ChangesToken Edit_Delayed(this TextLabel label, ref double val)
         {
+            if (Readout.Active) { Readout.Value(label, val); return ChangesToken.False; }
             label.Write();
             return Edit_Delayed(ref val);
         }
 
         public static ChangesToken Edit_Delayed(ref double val, int width)
         {
+            if (Readout.Active) { Readout.Value("Value".PL(), val); return ChangesToken.False; }
 
 #if UNITY_EDITOR
             if (!PaintingGameViewUI)
@@ -852,6 +748,7 @@ namespace QuizCanners.Inspect
 
         public static ChangesToken Edit_Delayed(ref double val)
         {
+            if (Readout.Active) { Readout.Value("Value".PL(), val); return ChangesToken.False; }
 #if UNITY_EDITOR
             if (!PaintingGameViewUI)
                 return PegiEditorOnly.Edit_Delayed(ref val);
@@ -875,52 +772,9 @@ namespace QuizCanners.Inspect
 
             //  _elementIndex++;
 
-            /*
-            CheckLine();
-
-            bool focused = Focus.IsCurrentlyFocusedElement("editDouble", out var finishedEditing);
-
-            var curVal = val.ToString(System.Globalization.CultureInfo.InvariantCulture);
-
-         //   bool isCurrent = (_elementIndex == editedDoubleIndex);
-
-            var tmp = focused ? editedDouble : curVal;
-
-            if (finishedEditing)
-            {
-                Edit(ref tmp);
-
-                SetValue(ref val);
-                return SetChangedTrue_Internal();
-            }
-
-            if (Edit(ref tmp).IgnoreChanges())
-            {
-                editedDouble = tmp;
-                //editedDoubleIndex = _elementIndex;
-            }
-
-            if (focused && editedDouble != curVal && Icon.Done.Click())
-            {
-                SetValue(ref val);
-                return SetChangedTrue_Internal();
-            }
-
-            static void SetValue(ref double value)
-            {
-                editedDouble = QcSharp.FixDecimalSeparator(editedDouble);
-
-                if (double.TryParse(editedDouble, out double newValue))
-                    value = newValue;
-
-              //  editedDoubleIndex = -1;
-            }
-
-            return ChangesToken.False;*/
         }
 
         private static string editedDouble;
-      //  private static int editedDoubleIndex = -1;
 
         public static ChangesToken Edit(ref double val)
         {
@@ -932,18 +786,15 @@ namespace QuizCanners.Inspect
 
             return Edit_Delayed(ref val);
 
-            /*
-            _START();
-            var newval = GUILayout.TextField(val.ToString(CultureInfo.InvariantCulture), Utils.GuiMaxWidthOption);
-            if (!_END()) return ChangesToken.False;
-            double newValue;
-            if (!double.TryParse(newval, out newValue)) return ChangesToken.False;
-            val = newValue;
-            return SetChangedTrue_Internal();*/
         }
 
         public static ChangesToken Edit(this TextLabel label, ref double val)
         {
+            if (currentMode == PegiPaintingMode.Readout)
+            {
+                Readout.Value(label, val);
+                return ChangesToken.False;
+            }
             label.Write();
             return Edit(ref val);
         }
@@ -972,9 +823,9 @@ namespace QuizCanners.Inspect
         #region String
 
         private static string editedText;
-      //  private static string editedHash = "";
         public static ChangesToken Edit_Delayed(ref string val)
         {
+            if (Readout.Active) { Readout.Value("Value".PL(), val); return ChangesToken.False; }
             if (LengthIsTooLong(ref val)) 
                 return ChangesToken.False;
 
@@ -1019,39 +870,11 @@ namespace QuizCanners.Inspect
                     return ChangesToken.False;
             }
 
-            /*
-            CheckLine();
-
-
-            bool focused = Focus.IsCurrentlyFocusedElement("editString", out var finishedEditing);
-
-        //    GUI.SetNextControlName("DelEditStr " + _elementIndex);
-
-         //   _elementIndex++;
-
-            if (finishedEditing)
-            {
-                GUILayout.TextField(editedText, Utils.GuiMaxWidthOption);
-                val = editedText;
-               // editedHash = "dummy";
-
-             //   Debug.Log("Finished editing ");
-
-                return SetChangedTrue_Internal();
-            }
-
-            var tmp = val;
-            if (Edit(ref tmp).IgnoreChanges())
-            {
-                editedText = tmp;
-               // editedHash = val.GetHashCode().ToString();
-            }
-
-            return ChangesToken.False;*/
         }
 
         public static ChangesToken Edit_Delayed(this TextLabel label, ref string val)
         {
+            if (Readout.Active) { Readout.Value(label, val); return ChangesToken.False; }
             label.FallbackHint = () => Msg.EditDelayed_HitEnter.GetText();
             label.TryWrite();
             return Edit_Delayed(ref val);
@@ -1059,6 +882,7 @@ namespace QuizCanners.Inspect
 
         public static ChangesToken Edit_Delayed(this TextLabel label, ref string val, int valueWidth)
         {
+            if (Readout.Active) { Readout.Value(label, val); return ChangesToken.False; }
             label.FallbackHint = () => Msg.EditDelayed_HitEnter.GetText();
             label.TryWrite();
             return Edit_Delayed(ref val, valueWidth);
@@ -1066,6 +890,7 @@ namespace QuizCanners.Inspect
 
         public static ChangesToken Edit_Delayed(ref string val, int width)
         {
+            if (Readout.Active) { Readout.Value("Value".PL(), val); return ChangesToken.False; }
 
             if (LengthIsTooLong(ref val)) return ChangesToken.False;
 
@@ -1109,24 +934,6 @@ namespace QuizCanners.Inspect
             }
 
 
-            /*
-            CheckLine();
-
-            if ((KeyCode.Return.IsDown() && (val.GetHashCode().ToString() == editedHash)))
-            {
-                GUILayout.TextField(val, Utils.GuiMaxWidthOption);
-                val = editedText;
-                return SetChangedTrue_Internal();
-            }
-
-            var tmp = val;
-            if (Edit(ref tmp, width).IgnoreChanges())
-            {
-                editedText = tmp;
-                editedHash = val.GetHashCode().ToString();
-            }
-
-            return ChangesToken.False;*/
 
         }
 
@@ -1158,6 +965,7 @@ namespace QuizCanners.Inspect
 
         public static ChangesToken Edit_Password(ref string val)
         {
+            if (Readout.Active) { Readout.Value("Password".PL().Secret(), val); return ChangesToken.False; }
 
             if (LengthIsTooLong(ref val)) 
                 return ChangesToken.False;
@@ -1210,6 +1018,7 @@ namespace QuizCanners.Inspect
 
         public static ChangesToken Edit_Password(this TextLabel label, ref string val)
         {
+            if (Readout.Active) { Readout.Value(label.Secret(), val); return ChangesToken.False; }
             if (LengthIsTooLong(ref val, label))
                 return ChangesToken.False;
 
@@ -1227,6 +1036,11 @@ namespace QuizCanners.Inspect
 
         public static ChangesToken Edit(this TextLabel label, ref string val)
         {
+            if (currentMode == PegiPaintingMode.Readout)
+            {
+                Readout.Value(label, val ?? "");
+                return ChangesToken.False;
+            }
             if (LengthIsTooLong(ref val, label)) 
                 return ChangesToken.False;
 
@@ -1279,41 +1093,6 @@ namespace QuizCanners.Inspect
             }
         }
 
-        /*
-        public static ChangesToken Edit_Delayed_CopyPaste(this TextLabel label, ref string val, bool clearOnPaste = true) 
-        {
-            var valueChanged = ChangeTrackStart();
-
-            label.Edit_Delayed(ref val);
-
-            if (CopyPasteBuffer != val)
-            {
-                if (CopyPasteBuffer.IsNullOrEmpty())
-                {
-                    if (Icon.Copy.Click())
-                        CopyPasteBuffer = val;
-                }
-                else
-                {
-                    if (Icon.Paste.Click(CopyPasteBuffer))
-                    {
-                        val = CopyPasteBuffer;
-                        if (clearOnPaste)
-                            CopyPasteBuffer = null;
-                    }
-
-                    if (Icon.Clear.Click("Clear buffer"))
-                        CopyPasteBuffer = null;
-
-                
-                }
-            }
-            else
-                Icon.Done.Draw("Value is in Copy Paste Buffer");
-
-            return valueChanged;
-        }
-        */
 
         #endregion
 

@@ -184,7 +184,6 @@ namespace QuizCanners.Utils
 
                     "Time.frameCount: {0}".F(Time.frameCount).NL();
 
-                  //  var phA = Physics.autoSyncTransforms;
 
                    // "Physics Auto Sync Transforms".PL().ToggleIcon(ref phA).Nl(()=> Physics.autoSyncTransforms = phA);
 
@@ -260,23 +259,6 @@ namespace QuizCanners.Utils
 
                         if ("Extract Sprite Atlas Texture (Commented out)".PL().Edit(ref sa) && sa)
                         {
-                            /*
-#if UNITY_EDITOR
-                            string atlasName;
-                            Texture2D atlasTexture;
-
-                            Packer.GetAtlasDataForSprite(sa, out atlasName, out atlasTexture);
-
-                            //var atlas = SpriteUtility.GetSpriteTexture(sa, getAtlasData: true);
-                            if (atlasTexture)
-                            {
-                                atlasTexture.Reimport_IfNotReadale_Editor();
-
-                                string name = atlasName;//"From {0}".F(sa.name);
-                                QcUnity.SaveTextureAsAsset(atlasTexture, "Atlas Textures", ref name, saveAsNew: true);
-                            }
-#endif
-                            */
                         }
                     }
                     else

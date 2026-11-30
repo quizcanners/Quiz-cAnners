@@ -1,9 +1,20 @@
-My Utilities to easily make CustomEditors. This are just wrappers on top of Unity's Editor existing functionality. Absolutely nothing special or new.
+Quiz-cAnners provides Unity utilities for serialization, rendering, editor tooling,
+and runtime inspection. IPEGI lets a type draw its own inspector in the Editor or in
+a runtime window.
 
-Latest Version is always at:
+INSTALLING
+
+Copy this folder into your Unity project's Assets folder. Keep one copy of the
+library and its .meta files so assembly and asset references stay intact.
+
+The library builds on Unity 6. uGUI is optional. Installing Unity UI
+(com.unity.ugui) enables the Graphic and Image helpers. Core utilities and IPEGI
+also compile in a project with Unity's built-in modules alone.
+
+Latest version
 https://github.com/quizcanners/Quiz-cAnners
 
-Use IPEGI interface to provie Inspect() fucntion (Look at some examples).
+Use IPEGI interface to provide an Inspect() method (Look at some examples).
 
 HOW TO USE IN EDITOR TIME:
 

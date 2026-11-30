@@ -11,7 +11,7 @@ namespace QuizCanners.Inspect.Examples
     {
         private const string NAME = "Qc Utils";
 
-        Vector2 scrollPos;
+        private readonly pegi.ScrollState _scroll = new();
 
         [MenuItem("Tools/"+ NAME)]
         static void Init() => GetWindow<PEGI_Utils_Window>(title: NAME).ShowTab();
@@ -20,7 +20,7 @@ namespace QuizCanners.Inspect.Examples
 
         void OnGUI()
         {
-            pegi.InspectEditorWindowOnGUI(QcUtils.InspectAllUtils, ref scrollPos);
+            pegi.InspectEditorWindowOnGUI(QcUtils.InspectAllUtils, _scroll, this);
         }
     }
 
