@@ -576,7 +576,11 @@ namespace QuizCanners.Inspect
         {
             if (!s_objectsInScene.TryGetValue(typeof(T), out List<Object> objects))
             {
-                objects = new List<Object>(Object.FindObjectsByType<T>());//FindObjectsSortMode.None));
+#if UNITY_6000_6_OR_NEWER
+                objects = new List<Object>(Object.FindObjectsByType<T>());
+#else
+                objects = new List<Object>(Object.FindObjectsByType<T>(FindObjectsSortMode.None));
+#endif
                 s_objectsInScene[typeof(T)] = objects;
             }
 

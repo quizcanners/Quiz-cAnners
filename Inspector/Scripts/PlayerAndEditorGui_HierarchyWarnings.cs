@@ -11,13 +11,23 @@ namespace QuizCanners.Inspect
     {
         static PlayerAndEditorGui_HierarchyWarnings()
         {
+#if UNITY_6000_6_OR_NEWER
             EditorApplication.hierarchyWindowItemByEntityIdOnGUI += HierarchyItemCB;
+#else
+            EditorApplication.hierarchyWindowItemOnGUI += HierarchyItemCB;
+#endif
         }
 
-        static void HierarchyItemCB(EntityId instanceID, Rect selectionRect)
-        {
-            var inst = EditorUtility.EntityIdToObject(instanceID); //InstanceIDToObject(instanceID);
+#if UNITY_6000_6_OR_NEWER
+        static void HierarchyItemCB(EntityId instanceId, Rect selectionRect)
+            => DrawWarning(EditorUtility.EntityIdToObject(instanceId), selectionRect);
+#else
+        static void HierarchyItemCB(int instanceId, Rect selectionRect)
+            => DrawWarning(EditorUtility.InstanceIDToObject(instanceId), selectionRect);
+#endif
 
+        private static void DrawWarning(Object inst, Rect selectionRect)
+        {
             if (!inst)
                 return;
 

@@ -220,8 +220,7 @@ namespace QuizCanners.Utils
             {
                 RenderTextureFormat format;
                 if (_preferredFormat is RenderTextureFormat preferred
-                    && SystemInfo.IsFormatSupported(GraphicsFormatUtility.GetGraphicsFormat(preferred, _isColor),
-                        GraphicsFormatUsage.Render | GraphicsFormatUsage.Sample | GraphicsFormatUsage.Linear))
+                    && SupportsRenderTextureFormat(GraphicsFormatUtility.GetGraphicsFormat(preferred, _isColor)))
                     format = preferred;
                 else
                     format = _singleChannel ? _precision.GetSupportedFormat_SingleChannel() : _precision.GetSupportedFormat_4Channels();
@@ -237,6 +236,18 @@ namespace QuizCanners.Utils
                 if (_clearOnCreate)
                     tex.Clear(Color.clear);
                 return tex;
+            }
+
+            private static bool SupportsRenderTextureFormat(GraphicsFormat format)
+            {
+#if UNITY_6000_0_OR_NEWER
+                return SystemInfo.IsFormatSupported(format,
+                    GraphicsFormatUsage.Render | GraphicsFormatUsage.Sample | GraphicsFormatUsage.Linear);
+#else
+                return SystemInfo.IsFormatSupported(format, FormatUsage.Render)
+                    && SystemInfo.IsFormatSupported(format, FormatUsage.Sample)
+                    && SystemInfo.IsFormatSupported(format, FormatUsage.Linear);
+#endif
             }
 
             // A slot emptied by ReleaseSpare comes back the first time something reads or writes it.

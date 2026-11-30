@@ -13,6 +13,12 @@ namespace QuizCanners.Inspect
             internal static bool MouseHoverEnabled = true;
             internal static bool DecorateNavigationRows;
 
+#if UNITY_6000_0_OR_NEWER
+            internal const TextClipping ClipLongLabels = TextClipping.Ellipsis;
+#else
+            internal const TextClipping ClipLongLabels = TextClipping.Clip;
+#endif
+
             internal static readonly PegiGuiStyle RecessedField = new(() => RecessedInput(GUI.skin.textField));
             internal static readonly PegiGuiStyle RecessedArea = new(() => RecessedInput(GUI.skin.textArea));
             private static GUIStyle RecessedInput(GUIStyle source)
@@ -177,7 +183,7 @@ namespace QuizCanners.Inspect
 
             public static PegiGuiStyle ImageButton = new(() => new GUIStyle(GUI.skin.button)
             {
-                clipping = TextClipping.Ellipsis,
+                clipping = ClipLongLabels,
                 overflow = new RectOffset(-3, -3, 0, 0),
                 margin = new RectOffset(1, -3, 1, 1)
             });
@@ -194,7 +200,7 @@ namespace QuizCanners.Inspect
             {
                 wordWrap = false,
                 fontStyle = FontStyle.Bold,
-                clipping = TextClipping.Ellipsis,
+                clipping = ClipLongLabels,
                 normal = { textColor = InGameView ? new Color32(120, 120, 255, 255) : new Color32(40, 40, 255, 255) },
                 margin = new RectOffset(0, 0, 0, -15),
                 fontSize = 14
@@ -322,7 +328,7 @@ namespace QuizCanners.Inspect
                         fontStyle = FontStyle.Normal,
                         richText = false,
                         wordWrap = false,
-                        clipping = TextClipping.Ellipsis,
+                        clipping = ClipLongLabels,
                         fixedWidth = 0,
                         fixedHeight = option ? 30 : 32,
                         stretchWidth = true,
@@ -375,7 +381,7 @@ namespace QuizCanners.Inspect
                     fontSize = 14,
                     richText = false,
                     wordWrap = false,
-                    clipping = TextClipping.Ellipsis,
+                    clipping = ClipLongLabels,
                     margin = new RectOffset(0, 4, 0, 0),
                     padding = new RectOffset(4, 4, 0, 0),
                     normal = { background = null, textColor = InGameView ? new Color32(230, 233, 239, 255) : new Color32(36, 40, 48, 255) },
@@ -457,7 +463,7 @@ namespace QuizCanners.Inspect
             {
                 margin = new RectOffset(9, 1, 6, 1),
                 fontSize = 14,
-                clipping = TextClipping.Ellipsis,
+                clipping = ClipLongLabels,
                 richText = true,
                 wordWrap = false,
                 alignment = TextAnchor.MiddleCenter,
@@ -482,7 +488,7 @@ namespace QuizCanners.Inspect
                     fontSize = InGameView ? 14 : 12,
                     richText = true,
                     wordWrap = false,
-                    clipping = InGameView ? TextClipping.Ellipsis : TextClipping.Overflow,
+                    clipping = InGameView ? ClipLongLabels : TextClipping.Overflow,
                     alignment = TextAnchor.MiddleLeft,
                     fontStyle = FontStyle.Bold,
                     contentOffset = InGameView ? new Vector2(0, 0) : new Vector2(0, -6),
@@ -496,7 +502,7 @@ namespace QuizCanners.Inspect
                     fontSize = 13,
                     richText = true,
                     wordWrap = false,
-                    clipping = TextClipping.Ellipsis,
+                    clipping = ClipLongLabels,
                     alignment = TextAnchor.MiddleLeft,
                     fontStyle = FontStyle.Italic,
                     contentOffset = InGameView ? new Vector2(0, 0) : new Vector2(0, -6),
@@ -511,7 +517,7 @@ namespace QuizCanners.Inspect
                     fontSize = 13,
                     richText = true,
                     wordWrap = false,
-                    clipping = TextClipping.Ellipsis,
+                    clipping = ClipLongLabels,
                     alignment = TextAnchor.MiddleLeft,
                     fontStyle = FontStyle.Bold,
                     contentOffset = InGameView ? new Vector2(0, 0) : new Vector2(0, -6),
@@ -524,7 +530,7 @@ namespace QuizCanners.Inspect
                     fontSize = 12,
                     richText = true,
                     wordWrap = false,
-                    clipping = TextClipping.Ellipsis,
+                    clipping = ClipLongLabels,
                     alignment = TextAnchor.MiddleLeft,
                     fontStyle = FontStyle.Bold,
                     imagePosition = ImagePosition.ImageLeft,
@@ -538,7 +544,7 @@ namespace QuizCanners.Inspect
                 {
                     wordWrap = false,
                     fontStyle = FontStyle.Bold,
-                    //clipping = TextClipping.Ellipsis,
+                    //clipping = ClipLongLabels,
                     contentOffset = new Vector2(0, 4),
                     alignment = TextAnchor.MiddleLeft,
                     normal = { textColor = InGameView ? new Color32(220, 220, 255, 255) : new Color32(40, 40, 40, 255) }
@@ -548,7 +554,7 @@ namespace QuizCanners.Inspect
                 {
                     margin = new RectOffset(9, 1, 6, 1),
                     fontSize = 16,
-                    clipping = TextClipping.Ellipsis,
+                    clipping = ClipLongLabels,
                     richText = true,
                     wordWrap = false,
                     alignment = TextAnchor.MiddleLeft,
@@ -580,7 +586,7 @@ namespace QuizCanners.Inspect
                 {
                     fontStyle = FontStyle.Bold,
                     wordWrap = false,
-                    clipping = TextClipping.Ellipsis,
+                    clipping = ClipLongLabels,
                     stretchWidth = true,
                 });
 
@@ -602,7 +608,7 @@ namespace QuizCanners.Inspect
 
                 public static PegiGuiStyle ProgressBarLabel = new(() => new GUIStyle(GUI.skin.label)
                 {
-                    clipping = TextClipping.Ellipsis,
+                    clipping = ClipLongLabels,
                     wordWrap = false,
                     fontSize = 12,
                     fontStyle = FontStyle.Bold,
@@ -619,7 +625,7 @@ namespace QuizCanners.Inspect
 
                 public static PegiGuiStyle Hint = new(() => new GUIStyle(GUI.skin.label)
                 {
-                    clipping = TextClipping.Ellipsis,
+                    clipping = ClipLongLabels,
                     wordWrap = true,
                     fontSize = 10,
                     fontStyle = FontStyle.Italic,
@@ -631,7 +637,7 @@ namespace QuizCanners.Inspect
 
                 public static PegiGuiStyle Warning = new(() => new GUIStyle(GUI.skin.label)
                 {
-                    clipping = TextClipping.Ellipsis,
+                    clipping = ClipLongLabels,
                     wordWrap = true,
                     fontSize = 13,
                     fontStyle = FontStyle.BoldAndItalic,

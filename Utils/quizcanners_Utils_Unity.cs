@@ -1574,42 +1574,22 @@ namespace QuizCanners.Utils {
 
         public static List<string> GetProperties(this Material m, UnityEngine.Rendering.ShaderPropertyType type)
         {
-            var fNames = new List<string>();
+            var shader = m ? m.shader : null;
+            if (!shader)
+                return new List<string>();
 
-
-#if UNITY_EDITOR
-            if (!m)
-                return fNames;
-
-            var key = new MaterialPropertyCacheKey(m.shader, type);
-
+            var key = new MaterialPropertyCacheKey(shader, type);
             if (s_materialPropertyNamesByShaderAndType.TryGetValue(key, out var cachedNames))
                 return new List<string>(cachedNames);
 
-            Object[] mat = new Object[1];
-            mat[0] = m;
-            MaterialProperty[] props;
+            var names = new List<string>();
+            int count = shader.GetPropertyCount();
+            for (int index = 0; index < count; index++)
+                if (shader.GetPropertyType(index) == type)
+                    names.Add(shader.GetPropertyName(index));
 
-            try {
-                props = MaterialEditor.GetMaterialProperties(mat);
-            }
-            catch {
-                return fNames;
-            }
-
-            if (props == null) return fNames;
-
-            foreach (var p in props)
-            {
-                if (p.propertyType == type)
-                    fNames.Add(p.name);
-            }
-
-            s_materialPropertyNamesByShaderAndType[key] = fNames.ToArray();
-            
-#endif
-
-            return fNames;
+            s_materialPropertyNamesByShaderAndType[key] = names.ToArray();
+            return names;
         }
 #endif
 

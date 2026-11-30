@@ -145,7 +145,7 @@ namespace QuizCanners.Inspect
                         // clipping again against a separately retrieved group rect can truncate it.
                         Rect captionRect = GUILayoutUtility.GetRect(entered ? Mathf.Min(width, size.x) : 0, width, size.y, size.y, caption, RowCaptionOptions);
                         captionLeft = captionRect.x + caption.padding.left;
-                        caption.clipping = TextClipping.Ellipsis;
+                        caption.clipping = Styles.ClipLongLabels;
                         GUI.Label(captionRect, RowContent, caption);
                     }
                     finally { caption.clipping = previousClipping; }
@@ -331,7 +331,7 @@ namespace QuizCanners.Inspect
                         TextClipping clipping = navigationForeground.clipping;
                         try
                         {
-                            navigationForeground.clipping = TextClipping.Ellipsis;
+                            navigationForeground.clipping = Styles.ClipLongLabels;
                             GUI.Label(rect, content, navigationForeground);
                         }
                         finally
