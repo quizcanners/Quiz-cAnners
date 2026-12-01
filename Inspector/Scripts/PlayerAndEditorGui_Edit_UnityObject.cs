@@ -53,8 +53,6 @@ namespace QuizCanners.Inspect
             {
                 //var req = 
                 clip.Play();
-                //if (offset > 0)
-                //req.FromTimeOffset(offset);
             }
         }
 
@@ -125,7 +123,6 @@ namespace QuizCanners.Inspect
             {
                 component.gameObject.name = label.label;
             }
-            //RenameGameObject_Option(component.gameObject, label.label);
 
             return res;
         }
@@ -348,7 +345,6 @@ namespace QuizCanners.Inspect
                         else
                         {
                             SelectOrEdit(ref obj);
-                            //ClickHighlight(obj);
                         }
                     }
 
@@ -370,44 +366,6 @@ namespace QuizCanners.Inspect
                 return changed;
             }
         }
-        /*
-        public static ChangesToken Edit_Enter_Inspect<T>(this TextLabel label, ref T obj, ref int entered, int thisOne, List<T> selectFrom = null, bool showLabelIfEntered = true) where T : Object
-        {
-            if (!EnterInternal.OptionsDrawn(ref entered, thisOne))
-                return ChangesToken.False;
-
-            var changed = ChangeTrackStart();
-
-            if (!obj)
-            {
-                if (!selectFrom.IsNullOrEmpty())
-                    label.Select_or_edit(ref obj, selectFrom);
-                else
-                    label.Edit(ref obj);
-            }
-            else
-            {
-                var lst = obj as IPEGI_ListInspect;
-
-                if (lst != null)
-                    lst.Enter_Inspect_AsList(ref entered, thisOne, label.label);
-                else
-                {
-                    var pgi = QcUnity.TryGetInterfaceFrom<IPEGI>(obj);
-
-                    if (EnterInternal.IsConditionally_Entered(label, pgi != null, ref entered, thisOne, showLabelIfEntered: showLabelIfEntered).Nl_ifEntered())
-                        pgi.Nested_Inspect();
-                    else
-                        pegi.ClickHighlight(obj);
-                }
-
-                if ((entered == -1) && Icon.Clear.ClickConfirm(confirmationTag: "Del " + label + thisOne, Msg.MakeElementNull.GetText()))
-                    obj = null;
-            }
-
-            return changed;
-        }
-        */
         public static ChangesToken Edit_Inspect<T>(this TextLabel label, ref T obj) where T : Object
         {
             var changed = ChangeTrackStart();
@@ -541,23 +499,6 @@ namespace QuizCanners.Inspect
                 return ChangesToken.False;
             }
 
-            /*
-            public ChangesToken Edit(ShaderProperty.VectorValue property, string name = null)
-            {
-                var mat = material;
-                var val = mat.Get(property);
-
-                if (name.IsNullOrEmpty())
-                    name = property.ToString();
-
-                if (name.PegiLabel().Edit(ref val))
-                {
-                    mat.Set(property, val);
-                    return ChangesToken.True;
-                }
-
-                return ChangesToken.False;
-            }*/
 
             public ChangesToken Edit(ShaderProperty.TextureValue property, string name = null)
             {
@@ -608,22 +549,6 @@ namespace QuizCanners.Inspect
                 return ChangesToken.False;
             }
 
-            /*
-            public ChangesToken Toggle(ShaderProperty.FloatValue property, string name = null)
-            {
-                var val = material.Get(property) > 0;
-
-                if (name.IsNullOrEmpty())
-                    name = property.ToString();
-
-                if (name.PegiLabel().ToggleIcon(ref val))
-                {
-                    material.Set(property, val ? 1 : 0);
-                    return ChangesToken.True;
-                }
-
-                return ChangesToken.False;
-            }*/
 
 
         }

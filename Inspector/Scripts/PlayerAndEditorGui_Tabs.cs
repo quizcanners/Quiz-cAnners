@@ -13,6 +13,36 @@ namespace QuizCanners.Inspect
     public static partial class pegi
     {
 
+        private static readonly GUILayoutOption[] SelectionBarOptions = { GUILayout.ExpandWidth(false) };
+        private static readonly GUILayoutOption[] SelectionOptionOptions = { GUILayout.ExpandWidth(false) };
+        private static readonly GUILayoutOption[] SelectionIconOptions = { GUILayout.Width(DEFAULT_BUTTON_SIZE), GUILayout.Height(DEFAULT_BUTTON_SIZE) };
+
+        public readonly struct SelectionBarScope : IDisposable
+        {
+            internal SelectionBarScope(bool start)
+            {
+                CheckLine();
+                GUILayout.BeginHorizontal(Styles.SelectionBar.Current, SelectionBarOptions);
+            }
+            public void Dispose()
+            {
+                GUILayout.EndHorizontal();
+            }
+        }
+
+        public static SelectionBarScope SelectionBar() => new(true);
+
+        public static ChangesToken SelectOption(this TextLabel label, bool selected) =>
+            (SelectionOption(label.ToGUIContext(), selected) | ScriptedInput.OnButton(label.label))
+                .FeedChanges_Internal(LatestInteractionEvent.Click);
+
+        private static bool SelectionOption(GUIContent content, bool selected)
+        {
+            GUIStyle style = (selected ? Styles.SelectedSelectionOption : Styles.SelectionOption).Current;
+            Rect rect = GUILayoutUtility.GetRect(content, style, string.IsNullOrEmpty(content.text) && content.image ? SelectionIconOptions : SelectionOptionOptions);
+            return selected ? BlurButton.Button(rect, content, style, selected: true)
+                : GUI.Button(rect, content, BlurButton.Foreground(style));
+        }
         public class TabContext
         {
             internal string tab;
@@ -48,7 +78,7 @@ namespace QuizCanners.Inspect
                 if (_playerPrefsKey.IsNullOrEmpty())
                     return;
 
-                PlayerPrefs.SetString(_playerPrefsKey, tab);
+                QcPlayerPrefs.SetString(_playerPrefsKey, tab);
             }
 
             internal class TabCollector : IDisposable
@@ -206,38 +236,12 @@ namespace QuizCanners.Inspect
             CheckLine();
 
             int newIndex = index;
-            int currentIndex = 0;
-            foreach (var tab in tabs) 
+            using (SelectionBar())
             {
-                if (TryClick())
-                    newIndex = currentIndex;
-
-                bool TryClick()
-                {
-                    if (index == currentIndex)
-                    {
-                        using (SetBgColorDisposable(SELECTED_COLOR))
-                        {
-                            if (tab.text.IsNullOrEmpty())
-                               Click(tab.image);
-                            else
-                                tab.text.PL().Click();
-                        }
-
-                        return false;
-                    }
-
-                    if (tab.text.IsNullOrEmpty())
-                    {
-                        return Click(tab.image);
-                    }
-
-                    return tab.text.PL().Click();
-                }
-
-                currentIndex++;
+                for (int i = 0; i < tabs.Length; i++)
+                    if (SelectionOption(tabs[i], i == index) && i != index)
+                        newIndex = i;
             }
-            //var newIndex = GUILayout.Toolbar(index, tabs, GUILayout.MaxHeight(25)); //, GUILayout.MaxWidth(Screen.width-25));
             (newIndex != index).FeedChanges_Internal(LatestInteractionEvent.Enter);
 
             tabKey = optionKeys[newIndex];
@@ -251,7 +255,6 @@ namespace QuizCanners.Inspect
 
             for (int i = 0; i < optionKeys.Length; i++)
             {
-               // var disp = optionDisplay[i];
 
                 if (!tabKey.IsNullOrEmpty() && optionKeys[i].Equals(tabKey))
                 {
@@ -262,7 +265,13 @@ namespace QuizCanners.Inspect
 
             var changes = ChangeTrackStart();
             CheckLine();
-            var newIndex = GUILayout.Toolbar(index, optionDisplay);
+            int newIndex = index;
+            using (SelectionBar())
+            {
+                for (int i = 0; i < optionDisplay.Length; i++)
+                    if (SelectionOption(TextAndTip(optionDisplay[i]), i == index) && i != index)
+                        newIndex = i;
+            }
             (newIndex != index).FeedChanges_Internal(LatestInteractionEvent.Enter);
 
             tabKey = optionKeys[newIndex];

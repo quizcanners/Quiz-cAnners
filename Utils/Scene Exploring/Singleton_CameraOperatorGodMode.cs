@@ -279,7 +279,6 @@ namespace QuizCanners.Utils
 
             public static void HideThisFrame()
             {
-               // if (Cursor.visible)
                 _isHidden = true;
                 _hideGate_UU.TryConsume();
                 Cursor.lockState = CursorLockMode.Locked;

@@ -143,24 +143,29 @@ namespace QuizCanners.Inspect
 
             if (from.IsNullOrEmpty()) return ChangesToken.False;
 
-            IsFoldout(QcSharp.TryGet(from, no, "...").PL());
+            if (!DrawDropdownHeader(QcSharp.TryGet(from, no, "None selected")))
+                return ChangesToken.False;
 
-            if (FoldoutManager.isFoldedOutOrEntered)
+            NL();
+            GUILayout.BeginVertical(Styles.Dropdown.Panel.Current);
+            try
             {
-                if (from.Count > 1)
-                    NL();
                 for (var i = 0; i < from.Count; i++)
-                    if (i != no && "{0}: {1}".F(i, from[i]).PL().ClickUnFocus().NL())
-                    {
-                        no = i;
-                        FoldoutManager.FoldInNow();
-                        return ChangesToken.True;
-                    }
+                {
+                    if (!DrawDropdownOption(from[i], i == no))
+                        continue;
+                    if (i == no)
+                        return ChangesToken.False;
+                    no = i;
+                    return true.FeedChanges_Internal(LatestInteractionEvent.Click);
+                }
+                return ChangesToken.False;
             }
-
-            GUILayout.Space(10);
-
-            return ChangesToken.False;
+            finally
+            {
+                NL();
+                GUILayout.EndVertical();
+            }
 
         }
 
@@ -184,6 +189,179 @@ namespace QuizCanners.Inspect
         }
 
         private static string tmpSelectSearch;
+        private static readonly GUIContent _dropdownContent = new();
+        private static readonly GUIContent _dropdownDown = new("▼");
+        private static readonly GUIContent _dropdownUp = new("▲");
+        private static readonly GUIContent _dropdownCheck = new("✓");
+        private static readonly GUILayoutOption[] _dropdownExpand = { GUILayout.MinWidth(0), GUILayout.ExpandWidth(true) };
+        private static readonly GUILayoutOption[] _dropdownFieldOptions = { GUILayout.MinWidth(80), GUILayout.ExpandWidth(true) };
+        private static readonly Dictionary<int, GUILayoutOption[]> _dropdownWidths = new();
+
+        private static bool DrawDropdownHeader(string value, int width = -1)
+        {
+            CheckLine();
+            using (FoldoutManager.StartFoldoutDisposable(out var opened))
+            {
+                _dropdownContent.text = string.IsNullOrEmpty(value) ? "None selected" : value;
+                _dropdownContent.tooltip = value;
+                var style = opened ? Styles.Dropdown.OpenField.Current : Styles.Dropdown.Field.Current;
+                var options = _dropdownFieldOptions;
+                if (width > 0 && !_dropdownWidths.TryGetValue(width, out options))
+                {
+                    options = new[] { GUILayout.Width(width) };
+                    _dropdownWidths.Add(width, options);
+                }
+                bool wasChanged = GUI.changed;
+                bool clicked = BlurButton.Layout(_dropdownContent, style, false, options);
+                GUI.changed = wasChanged;
+                if (Event.current.type == EventType.Repaint)
+                {
+                    Rect rect = GUILayoutUtility.GetLastRect();
+                    GUI.Label(new Rect(rect.xMax - 25, rect.y, 22, rect.height),
+                        opened ? _dropdownUp : _dropdownDown, Styles.Dropdown.Indicator.Current);
+                }
+                if (clicked)
+                {
+                    UnFocus();
+                    if (opened)
+                        FoldoutManager.FoldInNow();
+                    else
+                    {
+                        tmpSelectSearch = null;
+                        _dropdownPage = 0;
+                        FoldoutManager.FoldOutNow();
+                    }
+                    GameView.LatestEvent = opened ? LatestInteractionEvent.FoldIn : LatestInteractionEvent.FoldOut;
+                }
+            }
+            return FoldoutManager.isFoldedOutOrEntered;
+        }
+
+        private static bool DrawDropdownOption(string value, bool selected)
+        {
+            if (!DrawDropdownRow(value, selected))
+                return false;
+            FoldoutManager.FoldInNow();
+            IsFoldedOutOrEntered = false;
+            GameView.LatestEvent = selected ? LatestInteractionEvent.FoldIn : LatestInteractionEvent.Click;
+            return true;
+        }
+
+        private static bool DrawDropdownRow(string value, bool selected)
+        {
+            CheckLine();
+            _dropdownContent.text = value;
+            _dropdownContent.tooltip = value;
+            bool wasChanged = GUI.changed;
+            bool clicked = BlurButton.Layout(_dropdownContent,
+                selected ? Styles.Dropdown.SelectedOption.Current : Styles.Dropdown.Option.Current, selected, _dropdownExpand);
+            GUI.changed = wasChanged;
+            if (selected && Event.current.type == EventType.Repaint)
+            {
+                Rect rect = GUILayoutUtility.GetLastRect();
+                GUI.Label(new Rect(rect.x + 3, rect.y, 22, rect.height), _dropdownCheck, Styles.Dropdown.Indicator.Current);
+            }
+            NL();
+            if (clicked)
+                UnFocus();
+            return clicked;
+        }
+
+        private static void DrawDropdownSearch()
+        {
+            bool wasChanged = GUI.changed;
+            bool wasGlobChanged = GlobChanged;
+            if (LengthIsTooLong(ref tmpSelectSearch))
+            {
+                GUI.changed = wasChanged;
+                GlobChanged = wasGlobChanged;
+                NL();
+                return;
+            }
+            "Search".PL(60).Write();
+            CheckLine();
+            string search = GUILayout.TextField(tmpSelectSearch ?? string.Empty, Styles.Dropdown.Search.Current, _dropdownExpand);
+            GUI.changed = wasChanged;
+            GlobChanged = wasGlobChanged;
+            if (search != (tmpSelectSearch ?? string.Empty))
+            {
+                tmpSelectSearch = search;
+                _dropdownPage = 0;
+                GameView.LatestEvent = LatestInteractionEvent.Click;
+            }
+            NL();
+        }
+
+        private static int _dropdownPage;
+
+        // Draws one group of options and Previous/Next group rows when more options match than fit in a group.
+        // Returns true when an option was clicked (picked is its index; picked == current is not a change).
+        // The current option stays visible: in place on the first group, pinned on top elsewhere.
+        private static bool TryDrawDropdownGroup(string[] from, int current, bool searching, int groupSize, out int picked)
+        {
+            picked = -1;
+            groupSize = Mathf.Max(1, groupSize);
+            bool hasCurrent = current >= 0 && current < from.Length;
+
+            int matches = 0;
+            for (int i = 0; i < from.Length; i++)
+                if (i != current && (!searching || tmpSelectSearch.IsSubstringOf(from[i])))
+                    matches++;
+
+            int pageCount = Mathf.Max(1, (matches + groupSize - 1) / groupSize);
+            _dropdownPage = Mathf.Clamp(_dropdownPage, 0, pageCount - 1);
+
+            bool pinned = hasCurrent && (_dropdownPage > 0 || current >= groupSize);
+            if (pinned && DrawDropdownOption(from[current], selected: true))
+            {
+                picked = current;
+                return true;
+            }
+
+            int skip = _dropdownPage * groupSize;
+            int seen = 0;
+            int drawn = 0;
+            for (int i = 0; i < from.Length; i++)
+            {
+                if (i == current)
+                {
+                    if (hasCurrent && !pinned && DrawDropdownOption(from[i], selected: true))
+                    {
+                        picked = i;
+                        return true;
+                    }
+                    continue;
+                }
+
+                if (searching && !tmpSelectSearch.IsSubstringOf(from[i]))
+                    continue;
+                if (seen++ < skip)
+                    continue;
+                if (drawn >= groupSize)
+                    break;
+                drawn++;
+                if (DrawDropdownOption(from[i], selected: false))
+                {
+                    picked = i;
+                    return true;
+                }
+            }
+
+            if (_dropdownPage > 0 && DrawDropdownRow("▲ Previous group", selected: false))
+            {
+                _dropdownPage--;
+                GameView.LatestEvent = LatestInteractionEvent.Click;
+            }
+
+            if (_dropdownPage < pageCount - 1
+                && DrawDropdownRow($"▼ Next group ({_dropdownPage + 1}/{pageCount}, {matches - skip - drawn} more)", selected: false))
+            {
+                _dropdownPage++;
+                GameView.LatestEvent = LatestInteractionEvent.Click;
+            }
+
+            return false;
+        }
 
         private static int SEARCH_SELECTIONTHOLD => PaintingGameViewUI ? 8 : 16;
 
@@ -207,101 +385,42 @@ namespace QuizCanners.Inspect
             if (length == 0)
                 return ChangesToken.False;
 
-        
-            if (!PaintingGameViewUI)
-                " ".PL(10).Write();
 
-            using (FoldoutManager.StartFoldoutDisposable(out var isFoldedOut))
+            if (!DrawDropdownHeader(display, width))
+                return ChangesToken.False;
+
+            NL();
+            GUILayout.BeginVertical(Styles.Dropdown.Panel.Current);
+            try
             {
-                if (!isFoldedOut)
+                getter.Invoke(out var from, ref current_Index);
+                if (needSearch)
+                    DrawDropdownSearch();
+
+                bool searching = needSearch && !tmpSelectSearch.IsNullOrEmpty();
+                int groupSize = from.Length > SEARCH_SELECTIONTHOLD * 2
+                    ? (int)(SEARCH_SELECTIONTHOLD * 1.5) : from.Length;
+                if (TryDrawDropdownGroup(from, current_Index, searching, groupSize, out var picked))
                 {
-                    if ((display.IsNullOrEmpty() ? "NONE SELECTED" : display).ConstL().ClickLabel() | Icon.Search.Click())
-                        FoldoutManager.FoldOutNow();
+                    if (picked == current_Index)
+                        return ChangesToken.False;
+                    current_Index = picked;
+                    return true.FeedChanges_Internal(LatestInteractionEvent.Click);
                 }
-                else
-                    Icon.FoldedOut.Click(FoldoutManager.FoldInNow);
-            }
-
-
-            if (!FoldoutManager.isFoldedOutOrEntered) 
-            {
-                GUILayout.Space(10);
                 return ChangesToken.False;
             }
-            
-            getter.Invoke(out var from, ref current_Index);
-
-            if (needSearch)
+            finally
             {
-
-                Edit(ref tmpSelectSearch);
-                Icon.Search.Draw();
                 NL();
-            }
-
-            if (from.Length > 1)
-                NL();
-
-            bool searching = needSearch && !tmpSelectSearch.IsNullOrEmpty();
-
-            int maxCount = (from.Length > SEARCH_SELECTIONTHOLD * 2)
-                ? (int)(SEARCH_SELECTIONTHOLD * 1.5)
-                : from.Length;
-
-            int shownCount = 0;
-            bool currentShown = false;
-            int tmpCurrent = current_Index;
-
-            if (current_Index >= 0 && current_Index < from.Length && current_Index >= maxCount)
-            {
-                shownCount++;
-                ShowCurrent();
-            }
-            
-            for (var i = 0; i < from.Length; i++)
-            {
-                if (i == current_Index)
-                {
-                    if (!currentShown)
-                        ShowCurrent();
-                    continue;
-                }
-
-                if (!searching || tmpSelectSearch.IsSubstringOf(from[i]))
-                {
-                    shownCount++;
-
-                    if (from[i].PL().ClickUnFocus().NL())
-                    {
-                        current_Index = i;
-                        return ChangesToken.True;
-                    }
-
-                    if (shownCount >= maxCount)
-                        break;
-                }
-            }
-
-            if (shownCount < from.Length)
-                "...{0} more items".F(from.Length- shownCount).NL();
-
-            GUILayout.Space(10);
-            return ChangesToken.False;
-
-            void ShowCurrent()
-            {
-                using (SetGuiColorDisposable(Color.yellow))
-                {
-                    "[{0}]".F(from[tmpCurrent]).PL().ClickUnFocus().NL(FoldoutManager.FoldInNow);
-                }
-                shownCount++;
-                currentShown = true;
+                GUILayout.EndVertical();
             }
         }
 
 
         public static ChangesToken Select_Deprecated(ref int no, string[] from, int width = -1, bool forceDefalt = false)
         {
+            if (from.IsNullOrEmpty())
+                return ChangesToken.False;
             var needSearch = !forceDefalt && from.Length > SEARCH_SELECTIONTHOLD;
 
 #if UNITY_EDITOR
@@ -311,61 +430,32 @@ namespace QuizCanners.Inspect
                     PegiEditorOnly.Select(ref no, from);
 #endif
 
-            if (from.IsNullOrEmpty())
+            bool opened = DrawDropdownHeader(from.TryGet(no, defaultValue: "None selected"), width);
+            NL();
+            if (!opened)
                 return ChangesToken.False;
 
-            string hint = FoldoutManager.IsNextFoldedOut ? "{0} ... " : "{0} ... (foldout to select)";
-
-            if (!PaintingGameViewUI)
-                " ".PL(10).Write();
-
-            from.TryGet(no, defaultValue: hint.F(no)).ConstL().IsFoldout().NL();
-
-            if (FoldoutManager.isFoldedOutOrEntered)
+            GUILayout.BeginVertical(Styles.Dropdown.Panel.Current);
+            try
             {
-                if (from.Length > 1)
-                    NL();
-
                 if (needSearch)
-                    "Search".PL(70).Edit(ref tmpSelectSearch).NL();
+                    DrawDropdownSearch();
 
                 bool searching = needSearch && !tmpSelectSearch.IsNullOrEmpty();
-
-                int maxCount = Mathf.Min(SEARCH_SELECTIONTHOLD + 4, from.Length);
-
-                using (Indent(3))
+                if (TryDrawDropdownGroup(from, no, searching, SEARCH_SELECTIONTHOLD + 4, out var picked))
                 {
-
-                    int shownIndex = 0;
-                    for (var i = 0; i < from.Length; i++)
-                    {
-                        if (i == no)
-                        {
-                            "[{0}]".F(from[i]).PL().ClickUnFocus().NL();
-                            continue;
-                        }
-
-                        if (!searching || tmpSelectSearch.IsSubstringOf(from[i]))
-                        {
-                            shownIndex++;
-
-                            if (from[i].PL().ClickUnFocus().NL())
-                            {
-                                no = i;
-                                return ChangesToken.True;
-                            }
-
-                            if (shownIndex >= maxCount)
-                                break;
-                        }
-                    }
+                    if (picked == no)
+                        return ChangesToken.False;
+                    no = picked;
+                    return true.FeedChanges_Internal(LatestInteractionEvent.Click);
                 }
+                return ChangesToken.False;
             }
-
-            GUILayout.Space(10);
-
-            return ChangesToken.False;
-
+            finally
+            {
+                NL();
+                GUILayout.EndVertical();
+            }
         }
 
         public static ChangesToken Select(this TextLabel text, ref string value, HashSet<string> hashSet)
@@ -486,7 +576,11 @@ namespace QuizCanners.Inspect
         {
             if (!s_objectsInScene.TryGetValue(typeof(T), out List<Object> objects))
             {
-                objects = new List<Object>(Object.FindObjectsByType<T>());//FindObjectsSortMode.None));
+#if UNITY_6000_6_OR_NEWER
+                objects = new List<Object>(Object.FindObjectsByType<T>());
+#else
+                objects = new List<Object>(Object.FindObjectsByType<T>(FindObjectsSortMode.None));
+#endif
                 s_objectsInScene[typeof(T)] = objects;
             }
 
@@ -872,6 +966,8 @@ namespace QuizCanners.Inspect
 
         }
 
+        #endregion
+
         public static ChangesToken SelectType<T>(this TextLabel text, ref T el) where T : class, IGotClassTag
         {
             text.Write();
@@ -908,8 +1004,6 @@ namespace QuizCanners.Inspect
         }
 
 
-
-        #endregion
 
         #region Dictionary
 
@@ -1008,13 +1102,11 @@ namespace QuizCanners.Inspect
 
                 if (key == null && elementIndex == -1)
                 {
-                    //Debug.Log("Key is {0}, index is {1}".F(key, elementIndex));
                     return true;
                 }
 
                 if (keys.IsNullOrEmptyNonGeneric() || elementIndex >= keys.Count)
                 {
-                    //Debug.Log("Index is above Count");
                     return false;
                 }
 
@@ -1024,7 +1116,6 @@ namespace QuizCanners.Inspect
                 }
 
 
-                //Debug.Log("Key is of different type. New: {0} Old:{1}".F(key, cachedKeyValue));
                 return false;
             }
             public void Clear() 
@@ -1259,13 +1350,6 @@ namespace QuizCanners.Inspect
 
                 SelectCache.Dictionary.UpdateCachedValues(from, keysList, arr, elementIndex, tmpCurKey);
                 
-                /*
-                SelectCaching.collectionFiltered = from;
-                SelectCaching.keys = keysList;
-                SelectCaching.names = arr;
-                SelectCaching.elementIndex = elementIndex;
-                SelectCaching.cachedKeyValue = tmpCurKey;
-                */
 
                 return;
 

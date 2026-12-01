@@ -16,7 +16,6 @@ namespace QuizCanners.Utils
                 return 0.0001;
             }
 
-          //  var result = timer.Elapsed.Milliseconds;
 
             return timer.Elapsed.TotalSeconds;
         }

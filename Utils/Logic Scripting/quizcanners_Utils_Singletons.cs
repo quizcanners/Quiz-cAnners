@@ -116,8 +116,6 @@ namespace QuizCanners.Utils
 
         private static bool IsValid<T>(T srv, bool logWarning) where T : IQcSingleton
         {
-          //  if (!Application.isEditor)
-               // return true;
 
             if (QcUnity.IsNullOrDestroyed_Obj(srv))
             {
@@ -211,6 +209,7 @@ namespace QuizCanners.Utils
                 if (_services.TryGetValue(type, out object s) && s.Equals(obj))
                 {
                     _services.Remove(type);
+                    Version++;
                 }
             }
 
@@ -530,7 +529,6 @@ namespace QuizCanners.Utils
 
                             if (destroy && deprecated)
                             {
-                                //Debug.Log("{0}: {1} ({2})".F(SingletonCollisionSolution.ToString().SimplifyTypeName(), deprecated.gameObject.name, GetType().ToPegiStringType()), gameObject);
                                 Destroy(deprecated.gameObject);
                             }
 

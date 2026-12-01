@@ -314,7 +314,7 @@ namespace QuizCanners.Utils
 
             protected override T CreateInternal(Transform parent)
             {
-                using (QcDebug.TimeProfiler.Instance["Pool Instancers"].Sum(GetType().ToString()).Start())
+                using (QcDebug.TimeProfiler.Instance["Pool Instancers"].Sum(GetType().ToString()).StartTimestamp())
                 {
                     return UnityEngine.Object.Instantiate(prefab, parent);
                 }

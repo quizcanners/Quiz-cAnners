@@ -29,6 +29,10 @@ namespace QuizCanners.Utils
             public string ScenePath => IsValid ? SceneReference.ScenePath : "";
 
             private bool _fallbackState;
+            // Unload asked while this reference's own load was running: the load finishes, then the scene closes.
+            private bool _unloadWhenLoaded;
+
+            internal bool IsLoadInFlight => LoadOperation != null && !LoadOperation.isDone;
 
             public bool IsLoadedOrLoading
             {
@@ -37,13 +41,11 @@ namespace QuizCanners.Utils
                     if (LoadingFailed)
                         return _fallbackState;
 
-                    if (s_scenesInQueueForLoading.Contains(this))
-                        return true;
+                    // A pending close wins over the running load, so a new request reopens it.
+                    if (IsLoadInFlight)
+                        return !_unloadWhenLoaded;
 
-                    if (this == s_currentlyLoadingScene)
-                        return true;
-
-                    var result = IsLoaded; //(LoadOperation != null && !LoadOperation.isDone) || IsLoaded;
+                    var result = IsLoaded;
 
                     if (IsLoaded && _onLoadedInitializationOneFrameDelay.TryConsume())
                         _framesSinceLoaded++;
@@ -121,58 +123,72 @@ namespace QuizCanners.Utils
                     return;
                 }
 
-                if (s_scenesInQueueForLoading.Contains(this))
+                if (IsLoadInFlight)
+                {
+                    _unloadWhenLoaded = false;
                     return;
-
-                if (LoadOperation != null && !LoadOperation.isDone)
-                    return;
+                }
 
                 if (IsLoaded)
                     return;
 
-                if (s_currentlyLoadingScene != null)
-                {
-                    s_scenesInQueueForLoading.AddIfNew(this);
-                }
-                else
-                {
-                    StartLoad_Internal();
-                }
+                StartLoad_Internal();
             }
 
-            internal void StartLoad_Internal()
+            // Every reference owns its own operation; separate scenes load side by side.
+            private void StartLoad_Internal()
             {
+                ReleaseLoadRegistration();
                 try
                 {
-                    LoadOperation = SceneManager.LoadSceneAsync(ScenePath, LoadSceneMode.Additive);
-                    LoadOperation.completed += LoadNextScene;
+                    _unloadWhenLoaded = false;
                     _framesSinceLoaded = 0;
+                    LoadOperation = SceneManager.LoadSceneAsync(ScenePath, LoadSceneMode.Additive);
+                    s_admittedLoads.Add(this);
+                    LoadOperation.completed += OnLoadCompleted;
                 }
                 catch (Exception ex)
                 {
+                    ReleaseLoadRegistration();
+                    LoadOperation = null;
                     LoadingFailed = true;
                     Debug.LogException(ex);
-                    LoadNextScene(null);
                 }
+            }
+
+            private void OnLoadCompleted(AsyncOperation completed)
+            {
+                if (completed != LoadOperation)
+                    return;
+
+                ReleaseLoadRegistration();
+
+                if (_unloadWhenLoaded)
+                    Unload();
+            }
+
+            private void ReleaseLoadRegistration()
+            {
+                if (!s_admittedLoads.Remove(this)) return;
+                if (LoadOperation != null) LoadOperation.completed -= OnLoadCompleted;
+                s_afterLastLoad.TryConsume();
             }
 
             internal void Unload()
             {
-                if (s_scenesInQueueForLoading.Remove(this))
-                    return;
-
-                if (this == s_currentlyLoadingScene) 
+                if (IsLoadInFlight)
                 {
-                    s_scenesToUnload.Add(this);
+                    _unloadWhenLoaded = true;
                     return;
                 }
 
+                // Unity may already report isDone while its completion callback is still pending.
+                ReleaseLoadRegistration();
+                _unloadWhenLoaded = false;
+                LoadOperation = null;
+                _framesSinceLoaded = 0;
                 if (IsLoaded)
-                {
                     SceneManager.UnloadSceneAsync(SceneManager.GetSceneByPath(ScenePath));
-                    LoadOperation = null;
-                    _framesSinceLoaded = 0;
-                }
             }
 
             #region Inspector
@@ -193,9 +209,7 @@ namespace QuizCanners.Utils
             {
                 if (Application.isPlaying && LoadingFailed) 
                 {
-                    "Failed to load".PL().Write();
-
-                    Icon.Warning.Draw();
+                    "Failed to load".PL().WriteWarning();
 
                 }
                 else if (IsLoadedOrLoading)
@@ -237,8 +251,6 @@ namespace QuizCanners.Utils
                     if (!Application.isPlaying && IsValid && Icon.Add.Click())
                     {
                         Load();
-                        //LoadingFailed = false;
-                        //EditorSceneManager.OpenScene(SceneReference.ScenePath, OpenSceneMode.Additive);
                     }
 #endif
 

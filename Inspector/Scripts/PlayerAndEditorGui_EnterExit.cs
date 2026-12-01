@@ -1,4 +1,3 @@
-﻿//using NUnit.Framework;
 using QuizCanners.Utils;
 using System;
 using System.Collections.Generic;
@@ -44,49 +43,158 @@ namespace QuizCanners.Inspect
 #endif*/
         }
 
-        public static StateToken Toggle_Enter (this TextLabel exitLabel, ref bool toggle, bool hideTextWhenTrue = false) 
+        public static StateToken Toggle_Enter(this TextLabel exitLabel, ref bool toggle, bool hideTextWhenTrue = false, bool hideEnterOptionWhenOff = false) =>
+            exitLabel.Toggle_Enter(ref toggle, target: null, hideTextWhenTrue: hideTextWhenTrue, hideEnterOptionWhenOff: hideEnterOptionWhenOff);
+
+        public static StateToken Toggle_Enter(this TextLabel exitLabel, ref bool toggle, object target, bool hideTextWhenTrue = false, bool hideEnterOptionWhenOff = false) =>
+            exitLabel.Toggle_Enter(ref toggle, target, sprite: null, hideTextWhenTrue: hideTextWhenTrue, hideEnterOptionWhenOff: hideEnterOptionWhenOff);
+
+        public static StateToken Toggle_Enter(this TextLabel exitLabel, ref bool toggle, object target, Sprite sprite, bool toggleOnLabel = false, bool hideTextWhenTrue = false, bool hideEnterOptionWhenOff = false)
         {
-            using (Context.IncrementDisposible(out bool canSkip))
+            using (Context.IncrementDisposible(out bool canSkip, exitLabel.key))
             {
                 if (canSkip)
                     return StateToken.False;
 
-                if (Context.IsEnteredCurrent)
+                bool entered = Context.IsEnteredCurrent;
+                if (Context.HideAncestorHeader) return StateToken.True;
+                using var exitHeader = new BlurButton.JoinedScope(join: false, exit: entered);
+                bool showEnterOption = entered || toggle || !hideEnterOptionWhenOff;
+                if (entered)
                 {
-                    using (Styles.Background.ExitLabel.SetDisposible())
+                    bool dataChanged = GlobChanged;
+                    bool guiChanged = GUI.changed;
+                    try
                     {
-                        Icon.Exit.ClickUnFocus("{0} {1}".F(Icon.Exit.GetText(), exitLabel)).IgnoreChanges(LatestInteractionEvent.Exit).OnChanged(() => Context.OnExitClick());
-                    }
-
-                    if (!hideTextWhenTrue)
-                    {
-                        exitLabel.style = Styles.Text.ExitLabel;
-                        if (exitLabel.ClickLabel().IgnoreChanges(LatestInteractionEvent.Exit))
+                        if (Icon.Exit.ClickUnFocus(exitLabel.label))
+                        {
+                            GameView.LatestEvent = LatestInteractionEvent.Exit;
                             Context.OnExitClick();
+                        }
+                    }
+                    finally
+                    {
+                        GlobChanged = dataChanged;
+                        GUI.changed = guiChanged;
                     }
                 }
-                else
+                ToggleIcon(ref toggle, exitLabel.toolTip);
+
+                if (sprite)
+                    Draw(sprite, 24);
+                else if (!target.IsNullOrDestroyed_Obj() && target is IHaveIcon withIcon
+                    && withIcon.TryGetIcon(out Sprite targetSprite, out Icon fallbackIcon))
                 {
-                    if (toggle) 
+                    if (targetSprite)
+                        Draw(targetSprite, 24);
+                    else if (fallbackIcon != Icon.NO_ICON)
+                        fallbackIcon.Draw(24);
+                }
+
+                // The legacy toggleOnLabel argument remains source-compatible; captions navigate.
+                if (!showEnterOption)
+                {
+                    exitLabel.style = Styles.ToggleLabel(toggle);
+                    exitLabel.Write();
+                }
+                if (showEnterOption)
+                {
+                    bool dataChanged = GlobChanged;
+                    bool guiChanged = GUI.changed;
+                    try
                     {
-                        exitLabel.style = Styles.Text.EnterLabel;
-                        Icon.Enter.ClickUnFocus(exitLabel.label).IgnoreChanges(LatestInteractionEvent.Enter).OnChanged(() => Context.OnEnterClick());
+                        exitLabel.style = entered ? Context.ExitLabelStyle : Styles.Text.EnterLabel;
+                        if ((!entered || !hideTextWhenTrue) && exitLabel.ClickLabel())
+                        {
+                            GameView.LatestEvent = entered ? LatestInteractionEvent.Exit : LatestInteractionEvent.Enter;
+                            if (entered) Context.OnExitClick();
+                            else Context.OnEnterClick();
+                        }
+
+                        if (!entered)
+                        {
+                            CheckLine();
+                            GUILayout.FlexibleSpace();
+                            if (ClickInspectEnterButton(exitLabel.label))
+                            {
+                                GameView.LatestEvent = LatestInteractionEvent.Enter;
+                                Context.OnEnterClick();
+                            }
+                        }
                     }
-
-                    exitLabel.ToggleIcon(ref toggle, hideTextWhenTrue: true);
-
-                    if (toggle) 
+                    finally
                     {
-                        exitLabel.ClickLabel().IgnoreChanges(LatestInteractionEvent.Enter).OnChanged(() => Context.OnEnterClick());
+                        GlobChanged = dataChanged;
+                        GUI.changed = guiChanged;
                     }
                 }
 
                 return Context.IsEnteredCurrent;
-
             }
         }
 
         #region Enter & Exit
+
+        public static StateToken IsEntered_Heartbeat_Toggle(
+            this TextLabel label,
+            ref bool enabled,
+            HeartbeatState heartbeatState,
+            float timeSinceLastOne,
+            Icon heartbeatIcon = Icon.Link,
+            bool showLabelIfTrue = true)
+        {
+            using (Context.IncrementDisposible(out bool canSkip, label.key))
+            {
+                if (canSkip)
+                    return StateToken.False;
+
+                bool entered = Context.IsEnteredCurrent;
+                if (Context.HideAncestorHeader) return StateToken.True;
+                using var exitHeader = new BlurButton.JoinedScope(join: false, exit: entered);
+
+                if (entered)
+                {
+                    using (Styles.Background.ExitLabel.SetDisposible())
+                    {
+                        if (Icon.Exit.ClickUnFocus(label.label)
+                            .IgnoreChanges(LatestInteractionEvent.Exit))
+                            Context.OnExitClick();
+                    }
+                }
+                else if (currentMode != PegiPaintingMode.GameViewGUI)
+                {
+                    if (Icon.Enter.ClickUnFocus(label.label)
+                        .IgnoreChanges(LatestInteractionEvent.Enter))
+                        Context.OnEnterClick();
+                }
+
+                ToggleIcon(ref enabled, label.toolTip);
+                if (enabled)
+                    HeartBeat(heartbeatState, timeSinceLastOne, heartbeatIcon);
+
+                if (!entered || showLabelIfTrue)
+                {
+                    label.style = entered ? Context.ExitLabelStyle : Styles.Text.EnterLabel;
+                    if (label.ClickLabel().IgnoreChanges(
+                        entered ? LatestInteractionEvent.Exit : LatestInteractionEvent.Enter))
+                    {
+                        if (entered)
+                            Context.OnExitClick();
+                        else
+                            Context.OnEnterClick();
+                    }
+                }
+
+                if (!entered && currentMode == PegiPaintingMode.GameViewGUI)
+                {
+                    GUILayout.FlexibleSpace();
+                    if (Icon.Enter.ClickUnFocus(label.label).IgnoreChanges(LatestInteractionEvent.Enter))
+                        Context.OnEnterClick();
+                }
+
+                return Context.IsEnteredCurrent;
+            }
+        }
 
         public static StateToken IsEntered(this Icon icon)
         {
@@ -94,7 +202,9 @@ namespace QuizCanners.Inspect
             {
                 if (canSkip)
                     return StateToken.False;
+                if (Context.HideAncestorHeader) return StateToken.True;
 
+                using var exitHeader = new BlurButton.JoinedScope(join: false, exit: Context.IsEnteredCurrent);
                 if (Context.IsEnteredCurrent)
                 {
                     using (Styles.Background.ExitLabel.SetDisposible())
@@ -116,11 +226,60 @@ namespace QuizCanners.Inspect
             public IDisposable disposible;
         }
 
+        public readonly struct EnterToken
+        {
+            public readonly bool Entered;
+            public readonly bool Changed;
+            public EnterToken(bool entered, bool changed) { Entered = entered; Changed = changed; }
+            public static implicit operator bool(EnterToken value) => value.Entered;
+            public EnterToken OnChanged(System.Action action)
+            {
+                if (Changed) action?.Invoke();
+                return this;
+            }
+            public EnterToken NL_ifEntered() { pegi.NL_ifEntered(); return this; }
+            public EnterToken NL() { pegi.NL(); return this; }
+        }
+
+        // One call owns the caption, inline controls and navigation hit region.
+        public static EnterToken Enter(this CanSkipEnteredToken token, TextLabel label,
+            Icon icon = Icon.NO_ICON, object target = null, System.Action beforeArrow = null, bool beforeArrowInteractive = false)
+        {
+            using (token.disposible)
+            {
+                if (Readout.Active)
+                {
+                    Readout.EnterSite(label);
+                    return new EnterToken(Context.IsEnteredCurrent, false);
+                }
+                if (Context.BindKeyAndCanSkip(label.key)) return new EnterToken(false, false);
+                if (Context.HideAncestorHeader) return new EnterToken(true, false);
+                bool wasEntered = Context.IsEnteredCurrent;
+                bool clicked;
+                if (currentMode == PegiPaintingMode.UI_Toolkit)
+                {
+                    clicked = (wasEntered ? Icon.Exit : Icon.Enter).ClickUnFocus(label.label);
+                    label.Write();
+                    if (!wasEntered) beforeArrow?.Invoke();
+                }
+                else
+                    // Navigation rows are listed and pressed by scripted input like text buttons.
+                    clicked = BlurButton.NavigationRow(label, wasEntered, icon, target, beforeArrow, beforeArrowInteractive)
+                        | ScriptedInput.OnButton(label.label);
+                if (clicked)
+                {
+                    GameView.LatestEvent = wasEntered ? LatestInteractionEvent.Exit : LatestInteractionEvent.Enter;
+                    if (wasEntered) Context.OnExitClick(); else Context.OnEnterClick();
+                }
+                return new EnterToken(Context.IsEnteredCurrent, clicked);
+            }
+        }
+
         public static bool SkipNot(out CanSkipEnteredToken token) 
         {
             token = new CanSkipEnteredToken
             {
-                disposible = Context.IncrementDisposible(out bool canSkip)
+                disposible = Context.IncrementDisposible(out bool canSkip, deferKey: true)
             };
 
             if (canSkip)
@@ -129,10 +288,13 @@ namespace QuizCanners.Inspect
             return !canSkip;
         }
 
-        public static StateToken IsEntered(this CanSkipEnteredToken token, string labelText, bool showLabelIfTrue = true, Styles.PegiGuiStyle enterLabelStyle = null, Icon enterIcon = Icon.Enter) 
+        public static StateToken IsEntered(this CanSkipEnteredToken token, string labelText, bool showLabelIfTrue = true, Styles.PegiGuiStyle enterLabelStyle = null, Icon enterIcon = Icon.Enter, Sprite enterSprite = null)
         {
             using (token.disposible)
             {
+                if (Context.BindKeyAndCanSkip(null)) return StateToken.False;
+                if (Context.HideAncestorHeader) return StateToken.True;
+                using var joined = new BlurButton.JoinedScope(join: true, exit: Context.IsEnteredCurrent);
                 TextLabel label = new TextLabel(labelText);
 
                 if (Context.IsEnteredCurrent)
@@ -144,7 +306,7 @@ namespace QuizCanners.Inspect
 
                     if (showLabelIfTrue)
                     {
-                        label.style = Styles.Text.ExitLabel;
+                        label.style = Context.ExitLabelStyle;
                         if (label.ClickLabel().IgnoreChanges(LatestInteractionEvent.Exit))
                             Context.OnExitClick();
                     }
@@ -152,24 +314,77 @@ namespace QuizCanners.Inspect
                 else
                 {
                     label.style = enterLabelStyle ?? Styles.Text.EnterLabel;
-                    (enterIcon.ClickUnFocus(label.label).IgnoreChanges(LatestInteractionEvent.Enter)
+                    // Optional sprite retains this exact icon hit size, unfocus and entry path.
+                    var iconClick = enterSprite ? Click(enterSprite, label.label).UnfocusOnChange()
+                        : enterIcon.ClickUnFocus(label.label);
+                    (iconClick.IgnoreChanges(LatestInteractionEvent.Enter)
                       | label.ClickLabel().IgnoreChanges(LatestInteractionEvent.Enter))
                     .OnChanged(() => Context.OnEnterClick());
                 }
             }
 
             return Context.IsEnteredCurrent;
-            //token.disposible.Dispose();
         }
 
 
-        public static StateToken IsEntered(this TextLabel label, bool showLabelIfTrue = true, Styles.PegiGuiStyle enterLabelStyle = null)
+        public static ChangesToken Enter_Hertbeat(HeartbeatState heartbeatState, float timeSinceLastOne,
+            Icon icon = Icon.Link, string hint = null) =>
+            Enter_Hertbeat(heartbeatState, timeSinceLastOne, icon.GetIcon(), hint);
+
+        public static ChangesToken Enter_Hertbeat(HeartbeatState heartbeatState, float timeSinceLastOne,
+            Icon icon, Color heartbeatColor, string hint = null) =>
+            Enter_Hertbeat(heartbeatState, timeSinceLastOne, icon.GetIcon(), heartbeatColor, hint);
+
+        public static ChangesToken Enter_Hertbeat(HeartbeatState heartbeatState, float timeSinceLastOne,
+            Sprite icon, string hint = null) =>
+            Enter_Hertbeat(heartbeatState, timeSinceLastOne, icon, Color.green, hint);
+
+        public static ChangesToken Enter_Hertbeat(HeartbeatState heartbeatState, float timeSinceLastOne,
+            Sprite icon, Color heartbeatColor, string hint = null)
         {
-            using (Context.IncrementDisposible(out bool canSkip))
+            var enterClicked = Icon.Enter.ClickUnFocus(hint).IgnoreChanges(LatestInteractionEvent.Enter);
+            HeartBeat(heartbeatState, timeSinceLastOne, icon, heartbeatColor);
+            return enterClicked;
+        }
+
+        public static StateToken IsEntered_StatusIcon(this TextLabel label, Icon icon,
+            HeartbeatState heartbeatState, float timeSinceLastOne, bool showLabelIfTrue = true) =>
+            label.IsEntered_StatusIcon(icon.GetIcon(), heartbeatState, timeSinceLastOne, showLabelIfTrue);
+
+        public static StateToken IsEntered_StatusIcon(this TextLabel label, Sprite icon,
+            HeartbeatState heartbeatState, float timeSinceLastOne, bool showLabelIfTrue = true)
+        {
+            using (Context.IncrementDisposible(out bool canSkip, label.key))
             {
                 if (canSkip)
                     return StateToken.False;
 
+                if (Context.IsEnteredCurrent)
+                    return label.IsEntered(showLabelIfTrue);
+
+                using var joined = new BlurButton.JoinedScope(join: true);
+                label.style = Styles.Text.EnterLabel;
+                var enterClicked = Enter_Hertbeat(heartbeatState, timeSinceLastOne, icon, label.label);
+                (enterClicked | label.ClickLabel().IgnoreChanges(LatestInteractionEvent.Enter))
+                    .OnChanged(Context.OnEnterClick);
+
+                return Context.IsEnteredCurrent;
+            }
+        }
+
+        public static StateToken IsEntered(this TextLabel label, bool showLabelIfTrue = true, Styles.PegiGuiStyle enterLabelStyle = null) =>
+            label.IsEntered(target: null, showLabelIfTrue: showLabelIfTrue, enterLabelStyle: enterLabelStyle);
+
+        public static StateToken IsEntered(this TextLabel label, object target, bool showLabelIfTrue = true, Styles.PegiGuiStyle enterLabelStyle = null)
+        {
+            using (Context.IncrementDisposible(out bool canSkip, label.key))
+            {
+                if (canSkip)
+                    return StateToken.False;
+                if (Readout.Active) return new StateToken(Context.Internal_isEntered(label, target: target));
+                if (Context.HideAncestorHeader) return StateToken.True;
+
+                using var joined = new BlurButton.JoinedScope(join: true, exit: Context.IsEnteredCurrent);
                 if (Context.IsEnteredCurrent)
                 {
                     using (Styles.Background.ExitLabel.SetDisposible())
@@ -179,7 +394,7 @@ namespace QuizCanners.Inspect
 
                     if (showLabelIfTrue)
                     {
-                        label.style = Styles.Text.ExitLabel;
+                        label.style = Context.ExitLabelStyle;
                         if (label.ClickLabel().IgnoreChanges(LatestInteractionEvent.Exit))
                             Context.OnExitClick();
                     }
@@ -187,7 +402,7 @@ namespace QuizCanners.Inspect
                 else
                 {
                     label.style = enterLabelStyle ?? Styles.Text.EnterLabel;
-                    (Icon.Enter.ClickUnFocus(label.label).IgnoreChanges(LatestInteractionEvent.Enter)
+                    (target.Click_Enter(label.label).IgnoreChanges(LatestInteractionEvent.Enter)
                       | label.ClickLabel().IgnoreChanges(LatestInteractionEvent.Enter))
                     .OnChanged(() => Context.OnEnterClick());
                 }
@@ -196,14 +411,21 @@ namespace QuizCanners.Inspect
             return Context.IsEnteredCurrent;
         }
      
-        public static StateToken IsEntered(this TextLabel txt, ref int entered, int thisOne, bool showLabelIfTrue = true, Styles.PegiGuiStyle enterLabelStyle = null)
+        public static StateToken IsEntered(this TextLabel txt, ref int entered, int thisOne, bool showLabelIfTrue = true, Styles.PegiGuiStyle enterLabelStyle = null) =>
+            txt.IsEntered(ref entered, thisOne, target: null, showLabelIfTrue: showLabelIfTrue, enterLabelStyle: enterLabelStyle);
+
+        public static StateToken IsEntered(this TextLabel txt, ref int entered, int thisOne, object target, bool showLabelIfTrue = true, Styles.PegiGuiStyle enterLabelStyle = null)
         {
             if (!EnterInternal.OptionsDrawn(ref entered, thisOne))
                 return StateToken.False;
 
+            using var joined = new BlurButton.JoinedScope(join: true, exit: entered == thisOne);
             var outside = entered == -1;
 
             var IsCurrent = entered == thisOne;
+
+            if (IsCurrent)
+                ScrollState.Current?.RecordEntered(inspectedTarget, thisOne);
  
             if (IsCurrent)
             {
@@ -213,13 +435,13 @@ namespace QuizCanners.Inspect
                         entered = -1;
                 }
             }
-            else if (outside && Icon.Enter.ClickUnFocus(txt.label).IgnoreChanges(LatestInteractionEvent.Enter))
+            else if (outside && target.Click_Enter(txt.label).IgnoreChanges(LatestInteractionEvent.Enter))
                 entered = thisOne;
 
 
             if ((showLabelIfTrue && IsCurrent) || outside) 
             {
-                txt.style = outside ? enterLabelStyle ?? Styles.Text.EnterLabel : Styles.Text.ExitLabel;
+                txt.style = outside ? enterLabelStyle ?? Styles.Text.EnterLabel : Context.ExitLabelStyle;
                 if (txt.ClickLabel().IgnoreChanges(outside ? LatestInteractionEvent.Enter : LatestInteractionEvent.Exit))
                     entered = outside ? thisOne : -1;
             }
@@ -232,7 +454,7 @@ namespace QuizCanners.Inspect
 
         public static StateToken IsConditionally_Entered(this TextLabel exitLabel, bool canEnter, bool showLabelIfTrue = true)
         {
-            using (Context.IncrementDisposible(out bool canSkip))
+            using (Context.IncrementDisposible(out bool canSkip, exitLabel.key))
             {
                 if (canSkip)
                     return StateToken.False;
@@ -246,37 +468,17 @@ namespace QuizCanners.Inspect
             }
         }
 
-        /*
-        public static StateToken IsConditionally_Entered(this TextLabel label, bool canEnter, ref bool entered, bool showLabelIfTrue = true)
-        {
-
-            if (!canEnter && entered)
-            {
-                if (Icon.Back.Click() | "All Done here".PegiLabel().ClickText(14))
-                    entered = false;
-            }
-            else
-            {
-                if (canEnter)
-                    EnterInternal.IsEntered(label, ref entered, showLabelIfTrue);
-                else
-                    PegiEditorOnly.IsFoldedOutOrEntered = false;
-            }
-
-            return PegiEditorOnly.isFoldedOutOrEntered;
-        }
-        */
 
         public static ChangesToken Enter_Inspect(this TextLabel label, object target)
         {
-            using (Context.IncrementDisposible(out bool canSkip))
+            using (Context.IncrementDisposible(out bool canSkip, label.key))
             {
                 if (canSkip)
                     return ChangesToken.False;
 
                 var change = ChangeTrackStart();
 
-                Context.Internal_isEntered(label);
+                Context.Internal_isEntered(label, target: target);
 
                 if (Context.IsEnteredCurrent)
                 {
@@ -297,7 +499,7 @@ namespace QuizCanners.Inspect
 
         public static ChangesToken Enter_Inspect(this TextLabel label, Action inspectFunction)
         {
-            using (Context.IncrementDisposible(out bool canSkip))
+            using (Context.IncrementDisposible(out bool canSkip, label.key))
             {
                 if (canSkip)
                     return ChangesToken.False;
@@ -323,7 +525,7 @@ namespace QuizCanners.Inspect
 
         public static ChangesToken Conditionally_Enter_Inspect(this TextLabel label, bool canEnter, IPEGI val, bool showLabelIfTrue = true)
         {
-            using (Context.IncrementDisposible(out bool canSkip))
+            using (Context.IncrementDisposible(out bool canSkip, label.key))
             {
                 if (canSkip)
                     return ChangesToken.False;
@@ -334,7 +536,7 @@ namespace QuizCanners.Inspect
                 if (val == null)
                     label.label = "NULL ({0})".F(label.label);
 
-                if (Context.Internal_isConditionally_Entered(label, canEnter: canEnter, showLabelIfTrue: showLabelIfTrue))
+                if (Context.Internal_isConditionally_Entered(label, canEnter: canEnter, showLabelIfTrue: showLabelIfTrue, target: val))
                 {
                     return val.Nested_Inspect();
                 }
@@ -355,7 +557,7 @@ namespace QuizCanners.Inspect
 
                 TextLabel label = (val.IsNullOrDestroyed_Obj() ? "NULL" : val.ToString()).PL();
 
-                if (!Context.Internal_isConditionally_Entered(label, canEnter: canEnter, showLabelIfTrue: true))
+                if (!Context.Internal_isConditionally_Entered(label, canEnter: canEnter, showLabelIfTrue: true, target: val))
                     return ChangesToken.False;
 
                 return val.Nested_Inspect();
@@ -364,7 +566,7 @@ namespace QuizCanners.Inspect
 
         public static ChangesToken Enter_Inspect(this TextLabel label, IPEGI val)
         {
-            using (Context.IncrementDisposible(out bool canSkip))
+            using (Context.IncrementDisposible(out bool canSkip, label.key))
             {
                 if (canSkip)
                     return ChangesToken.False;
@@ -374,7 +576,7 @@ namespace QuizCanners.Inspect
   
                 var change = ChangeTrackStart();
 
-                Context.Internal_isEntered(label);
+                Context.Internal_isEntered(label, target: val);
 
                 if (Context.IsEnteredCurrent)//label.isEntered())
                     val.Nested_Inspect();
@@ -383,24 +585,10 @@ namespace QuizCanners.Inspect
             }
         }
 
-        /*
-        internal static ChangesToken Enter_Inspect(this TextLabel label, IPEGI val, ref int entered, int thisOne)
-        {
-            if (!EnterInternal.OptionsDrawn(ref entered, thisOne))
-                return ChangesToken.False;
-
-            if (val == null) 
-                label.label += " (NULL)";
-
-            if (label.IsEntered(ref entered, thisOne))
-                return val.Nested_Inspect();
-
-            return ChangesToken.False;
-        }*/
 
         public static ChangesToken Enter_Inspect<T>(this TextLabel label, ref T val) where T : struct, IPEGI
         {
-            using (Context.IncrementDisposible(out bool canSkip))
+            using (Context.IncrementDisposible(out bool canSkip, label.key))
             {
                 if (canSkip)
                     return ChangesToken.False;
@@ -412,7 +600,7 @@ namespace QuizCanners.Inspect
                     return Context.Internal_Enter_Inspect_AsList(lst, exitLabel: label.label);
                 }
 
-                Context.Internal_isEntered(label);
+                Context.Internal_isEntered(label, target: val);
                 Nested_Inspect(ref val);
                 return change;
             }
@@ -438,7 +626,7 @@ namespace QuizCanners.Inspect
                 {
                     var label = var.ToString().PL();
 
-                    Context.Internal_isEntered(label);
+                    Context.Internal_isEntered(label, target: var);
 
                     if (Context.IsEnteredCurrent)
                         Nested_Inspect(ref var);
@@ -465,7 +653,7 @@ namespace QuizCanners.Inspect
                 {
                     var label = var.GetNameForInspector().PL();
 
-                    Context.Internal_isEntered(label);
+                    Context.Internal_isEntered(label, target: var);
 
                     if (Context.IsEnteredCurrent)
                         var.Nested_Inspect();
@@ -491,6 +679,8 @@ namespace QuizCanners.Inspect
 
             if (IPEGI == null) 
             {
+                if (entered == thisOne)
+                    ScrollState.Current?.RecordEntered(inspectedTarget, thisOne);
                 if (entered == thisOne && Icon.Back.Click().IgnoreChanges(LatestInteractionEvent.Exit))
                     entered = -1;
 
@@ -505,7 +695,7 @@ namespace QuizCanners.Inspect
             if (IPEGI == null)
                 label.label += " (NULL)";
 
-            if (label.IsEntered(ref entered, thisOne))
+            if (label.IsEntered(ref entered, thisOne, target: target))
                 return IPEGI.Nested_Inspect();
 
             return ChangesToken.False;
@@ -528,6 +718,7 @@ namespace QuizCanners.Inspect
 
         internal static ChangesToken Enter_Inspect_AsList(this IPEGI_ListInspect var, ref int entered, int thisOne, string exitLabel = null)
         {
+            using var confirmationScope = new ConfirmationDialogue.InspectionScope(var);
             if (!EnterInternal.OptionsDrawn(ref entered, thisOne))
                 return ChangesToken.False;
 
@@ -544,9 +735,11 @@ namespace QuizCanners.Inspect
                 }
                 else if (entered == thisOne)
                 {
+                    ScrollState.Current?.RecordEntered(inspectedTarget, thisOne);
                     using (Styles.Background.ExitLabel.SetDisposible())
                     {
-                        var label =  new TextLabel(exitLabel.IsNullOrEmpty() ? var.GetNameForInspector() : exitLabel, toolTip: Icon.Exit.GetDescription(), style: Styles.Text.ExitLabel);
+                        using var joined = new BlurButton.JoinedScope(join: true, exit: true);
+                        var label =  new TextLabel(exitLabel.IsNullOrEmpty() ? var.GetNameForInspector() : exitLabel, toolTip: Icon.Exit.GetDescription(), style: Context.ExitLabelStyle);
 
                         if (Icon.Exit.ClickUnFocus("{0} L {1}".F(Icon.Exit.GetText(), var)).IgnoreChanges(LatestInteractionEvent.Exit)
                             | label.ClickLabel().IgnoreChanges(LatestInteractionEvent.Exit))
@@ -570,31 +763,10 @@ namespace QuizCanners.Inspect
         {
             public static bool OptionsDrawn(ref int entered, int thisOne) => entered == -1 || entered == thisOne;
 
-            /*
-            public static StateToken IsConditionally_Entered(TextLabel label, bool canEnter, ref int entered, int thisOne, bool showLabelIfEntered = true, Styles.PegiGuiStyle enterLabelStyle = null)
-            {
-                if (!OptionsDrawn(ref entered, thisOne))
-                    return StateToken.False;
-
-                if (!canEnter && entered == thisOne)
-                {
-                    if (Icon.Back.Click() | "All Done here".PegiLabel().ClickText(14))
-                        entered = -1;
-                }
-                else
-                {
-                    if (canEnter)
-                        label.IsEntered(ref entered, thisOne, showLabelIfEntered, enterLabelStyle);
-                    else
-                        PegiEditorOnly.IsFoldedOutOrEntered = false;
-                }
-
-                return PegiEditorOnly.isFoldedOutOrEntered;
-            }
-            */
 
             internal static StateToken IsEntered(Icon ico, TextLabel txt, bool showLabelIfTrue = true)
             {
+                using var joined = new BlurButton.JoinedScope(join: true, exit: Context.IsEnteredCurrent);
 
                 if (Context.IsEnteredCurrent)
                 {
@@ -604,7 +776,7 @@ namespace QuizCanners.Inspect
                 else if (ico.ClickUnFocus("{0} {1}".F(Icon.Enter.GetText(), txt)).IgnoreChanges(LatestInteractionEvent.Exit))
                     Context.OnEnterClick();//state = true;
 
-                txt.style = Context.IsEnteredCurrent ? Styles.Text.ExitLabel : Styles.Text.EnterLabel;
+                txt.style = Context.IsEnteredCurrent ? Context.ExitLabelStyle : Styles.Text.EnterLabel;
 
                 if ((showLabelIfTrue || !Context.IsEnteredCurrent) && txt.ClickLabel().IgnoreChanges(LatestInteractionEvent.Exit))
                 {
@@ -617,140 +789,6 @@ namespace QuizCanners.Inspect
                 return Context.IsEnteredCurrent;
             }
     
-      /*
-            public static ChangesToken ClickEnter_DirectlyToElement_Internal<K, V>(Dictionary<K, V> dic, ref int inspected)
-            {
-
-                if (dic.IsNullOrEmpty() || (inspected == -1 && dic.Count > 1)) 
-                    return ChangesToken.False;
-
-                int suggestedIndex = Mathf.Max(inspected, 0);
-
-                if (suggestedIndex >= dic.Count)
-                    suggestedIndex = 0;
-
-                Icon ico;
-                string msg;
-
-                if (NeedsAttention(dic, out msg))
-                {
-                    if (inspected == -1)
-                        suggestedIndex = LastNeedAttentionIndex;
-
-                    ico = Icon.Warning;
-                }
-                else
-                {
-                    ico = Icon.Next;
-                    msg = "->";
-                }
-
-                var el = dic.TryGetElementByIndex(suggestedIndex);// as IPEGI;
-
-                if (ico.Click(msg + el.GetNameForInspector()).IgnoreChanges(LatestInteractionEvent.Enter))
-                {
-                    inspected = suggestedIndex;
-                    FoldoutManager.isFoldedOutOrEntered = StateToken.True;
-                    return ChangesToken.True;
-                }
-                return ChangesToken.False;
-            }
-
-            public static ChangesToken ClickEnter_DirectlyToElement_Internal<T>(List<T> list, ref int inspected)
-            {
-
-                if (list.IsNullOrEmpty() || (inspected == -1 && list.Count > 1)) 
-                    return ChangesToken.False;
-
-                int suggestedIndex = Mathf.Max(inspected, 0);
-
-                if (suggestedIndex >= list.Count)
-                    suggestedIndex = 0;
-
-                Icon ico;
-                string msg;
-
-                if (NeedsAttention(list, out msg))
-                {
-                    if (inspected == -1)
-                        suggestedIndex = LastNeedAttentionIndex;
-
-                    ico = Icon.Warning;
-                }
-                else
-                {
-                    ico = Icon.Next;
-                    msg = "->";
-                }
-
-                var el = list.TryGet(suggestedIndex);
-
-                if (ico.Click(msg + el.GetNameForInspector()).IgnoreChanges(LatestInteractionEvent.Enter))
-                {
-                    inspected = suggestedIndex;
-                    FoldoutManager.isFoldedOutOrEntered = StateToken.True;
-                    return ChangesToken.True;
-                }
-                return ChangesToken.False;
-            }
-
-            public static ChangesToken ClickEnter_DirectlyToElement_Internal<T>(T[] list, ref int inspected)
-            {
-
-                if ((inspected == -1 && list.Length > 1) || list.Length == 0)
-                    return ChangesToken.False;
-
-                int suggestedIndex = Mathf.Max(inspected, 0);
-
-                if (suggestedIndex >= list.Length)
-                    suggestedIndex = 0;
-
-                Icon ico;
-                string msg;
-
-                if (NeedsAttention(list, out msg))
-                {
-                    if (inspected == -1)
-                        suggestedIndex = LastNeedAttentionIndex;
-
-                    ico = Icon.Warning;
-                }
-                else
-                {
-                    ico = Icon.Next;
-                    msg = "->";
-                }
-
-                var el = list.TryGet(suggestedIndex);
-
-                if (ico.Click(msg + el.GetNameForInspector()).IgnoreChanges(LatestInteractionEvent.Enter))
-                {
-                    inspected = suggestedIndex;
-                    FoldoutManager.isFoldedOutOrEntered = StateToken.True;
-                    return ChangesToken.True;
-                }
-                return ChangesToken.False;
-            }
-
-           
-            public static StateToken IsEntered_DirectlyToElement<T>(List<T> list, ref int inspected)
-            {
-
-                if (!Context.IsEnteredCurrent && ClickEnter_DirectlyToElement_Internal(list, ref inspected))
-                    Context.OnEnterClick();
-
-                return Context.IsEnteredCurrent;
-            }
-
-            public static StateToken IsEntered_DirectlyToElement<T>(T[] array, ref int inspected)
-            {
-
-                if (!Context.IsEnteredCurrent && ClickEnter_DirectlyToElement_Internal(array,ref inspected))
-                    Context.OnEnterClick();
-
-                return Context.IsEnteredCurrent;
-            }
-            */
             public static StateToken isEntered_HeaderPart<T, V>(CollectionInspectorMeta meta, Dictionary<T, V> dic, bool showLabelIfTrue = false)
             {
                 using (Context.IncrementDisposible(out bool canSkip))
@@ -765,8 +803,6 @@ namespace QuizCanners.Inspect
                     if (Context.IsEnteredCurrent && !before)
                         meta.InspectedElement = -1;
 
-                   // if (Context.IsEnteredCurrent == false)
-                      //  ClickEnter_DirectlyToElement_Internal(dic, ref meta.inspectedElement_Internal).OnChanged(() => Context.OnEnterClick());
 
                     return Context.IsEnteredCurrent;
                 }
@@ -781,7 +817,6 @@ namespace QuizCanners.Inspect
                 if (!Context.IsEnteredCurrent && before)
                     meta.InspectedElement = -1;
 
-             //   EnterInternal.IsEntered_DirectlyToElement(list, ref meta.inspectedElement_Internal);
 
                 return Context.IsEnteredCurrent;
             }
@@ -795,7 +830,6 @@ namespace QuizCanners.Inspect
                 if (!Context.IsEnteredCurrent && before)
                     meta.InspectedElement = -1;
 
-              //  EnterInternal.IsEntered_DirectlyToElement(array, ref meta.inspectedElement_Internal);
 
                 return Context.IsEnteredCurrent;
             }
@@ -872,9 +906,23 @@ namespace QuizCanners.Inspect
             }
         }
 
+        public static ChangesToken Enter_List<T>(this CollectionInspectorMeta meta, List<T> list, System.Func<T, T> lambda)
+        {
+            using (Context.IncrementDisposible(out bool canSkip))
+            {
+                if (canSkip)
+                    return ChangesToken.False;
+
+                if (EnterInternal.isEntered_HeaderPart(meta, list))
+                    return meta.Edit_List(list, lambda).NL();
+
+                return ChangesToken.False;
+            }
+        }
+
         public static ChangesToken Enter_List_UObj<T>(this TextLabel label, List<T> list) where T : Object
         {
-            using (Context.IncrementDisposible(out var canSKip))
+            using (Context.IncrementDisposible(out var canSKip, label.key))
             {
                 if (canSKip)
                     return ChangesToken.False;
@@ -898,7 +946,7 @@ namespace QuizCanners.Inspect
         {
             added = default(T);
 
-            using (Context.IncrementDisposible(out bool canSkip))
+            using (Context.IncrementDisposible(out bool canSkip, label.key))
             {
                 if (canSkip)
                     return ChangesToken.False;
@@ -975,7 +1023,7 @@ namespace QuizCanners.Inspect
 
         public static ChangesToken Enter_Dictionary<TKey, TValue>(this TextLabel label, Dictionary<TKey, TValue> list, ref int inspectedElement, bool showKey = true)
         {
-            using (Context.IncrementDisposible(out bool canSkip))
+            using (Context.IncrementDisposible(out bool canSkip, label.key))
             {
                 if (canSkip)
                     return ChangesToken.False;

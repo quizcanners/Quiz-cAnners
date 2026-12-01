@@ -32,7 +32,6 @@ namespace QuizCanners.Utils
             public pegi.ChangesToken Inspect(Animator animator)
             {
                 var changes = pegi.ChangeTrackStart();
-                //base.Inspect(animator);
 
                 if (name.PL().Click())
                     SetOn(animator);

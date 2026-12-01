@@ -1,6 +1,5 @@
 using QuizCanners.Utils;
 using UnityEngine;
-using System.Text;
 
 
 
@@ -29,16 +28,20 @@ namespace QuizCanners.Inspect
         public static TextLabel ConstL(this string label, Styles.PegiGuiStyle style)
         {
             var pgi = new TextLabel(label, style: style);
+            if (Readout.Active) return pgi; // Width is layout only; GUI.skin is unavailable outside OnGUI.
 
             pgi.width = 10 + Mathf.CeilToInt(GUI.skin.label.CalcSize(pgi.ToGUIContext()).x);
+            pgi.automaticWidth = true;
 
             return pgi;
         }
         public static TextLabel ConstL(this string label, string toolTip = null, Styles.PegiGuiStyle style = null) 
         {
             var pgi = new TextLabel(label, toolTip: toolTip, style: style);
+            if (Readout.Active) return pgi; // Width is layout only; GUI.skin is unavailable outside OnGUI.
 
             pgi.width = 5 + Mathf.CeilToInt(GUI.skin.label.CalcSize(pgi.ToGUIContext()).x) + IndentLevel * 10;
+            pgi.automaticWidth = true;
 
             return pgi;
         }
@@ -71,12 +74,18 @@ namespace QuizCanners.Inspect
         public struct TextLabel
         {
             internal string label;
+            internal string key;
+            internal bool secret;
            
-            internal int width;
+            private int _width;
+            internal bool automaticWidth;
+            internal int width
+            {
+                readonly get => _width;
+                set { _width = value; automaticWidth = false; }
+            }
             internal string toolTip;
             internal Styles.PegiGuiStyle style;
-
-            internal readonly string TooltipOrLabel => GotToolTip ? toolTip : label;
 
             internal System.Func<string> FallbackHint 
             { 
@@ -107,8 +116,11 @@ namespace QuizCanners.Inspect
 
             public TextLabel ApproxWidth() 
             {
-                if (GotWidth == false)
+                if (!Readout.Active && GotWidth == false)
+                {
                     width = Utils.GuiMaxWidthFrom(label);
+                    automaticWidth = true;
+                }
                 return this;
             }
 
@@ -116,6 +128,16 @@ namespace QuizCanners.Inspect
             internal readonly bool GotWidth => width > 0;
             internal readonly bool GotToolTip => !toolTip.IsNullOrEmpty();
             internal readonly bool GotStyle => style != null;
+
+            // ConstL's initial size uses the skin label; navigation and toggles assign
+            // their own (often larger) style later. Explicit caller widths stay fixed.
+            internal readonly int WidthForStyle(GUIStyle actualStyle, bool ellipsisMargin = false)
+            {
+                if (!automaticWidth || !GotWidth)
+                    return width;
+
+                return Mathf.Max(width, Utils.ContentWidth(this.ToGUIContext(), actualStyle, ellipsisMargin));
+            }
 
             public override readonly string ToString() => label;
 
@@ -130,42 +152,20 @@ namespace QuizCanners.Inspect
                 if (IsInitialized == false)
                     return TEXT_TOK;
 
+                if (currentMode == PegiPaintingMode.Readout)
+                {
+                    Readout.Text(this);
+                    return TEXT_TOK;
+                }
+
                 style ??= Styles.Text.Normal;
 
-                if (GotWidth)
+                using (TintLabel())
                 {
-                    if (GotToolTip)
-                    {
-                        if (GotStyle)
-                            Write(label, toolTip, width, style);
-                        else
-                            Write(label, toolTip, width);
-                    }
+                    if (GotWidth)
+                        Write(label, toolTip, currentMode == PegiPaintingMode.GameViewGUI ? WidthForStyle(style.Current) : width, style);
                     else
-                    {
-                        if (GotStyle)
-                            Write(label, label, width, style);
-                        else
-                            Write(label, label, width);
-                    }
-
-                }
-                else
-                {
-                    if (GotToolTip)
-                    {
-                        if (GotStyle)
-                            Write(label, toolTip, style: style);
-                        else
-                            Write(label, toolTip);
-                    }
-                    else
-                    {
-                        if (GotStyle)
-                            Write(label, label, style);
-                        else
-                            Write(label, label);
-                    }
+                        Write(label, toolTip, style);
                 }
 
                 return TEXT_TOK;
@@ -174,8 +174,11 @@ namespace QuizCanners.Inspect
             internal TextLabel(string label, string toolTip = null, int width = -1, Styles.PegiGuiStyle style = null) 
             {
                 this.label = label;
+                key = null;
+                secret = false;
                 this.toolTip = toolTip;
-                this.width = width;
+                _width = width;
+                automaticWidth = false;
                 this.style = style;
             }
 
@@ -200,6 +203,10 @@ namespace QuizCanners.Inspect
 
                     case PegiPaintingMode.UI_Toolkit:
                         Toolkit.Write(text, toolTip, width, style);
+                        return TEXT_TOK;
+
+                    case PegiPaintingMode.Readout:
+                        Readout.Text(text);
                         return TEXT_TOK;
 
                     default: Debug.LogError(QcLog.CaseNotImplemented(currentMode)); return TEXT_TOK;
@@ -229,11 +236,14 @@ namespace QuizCanners.Inspect
                         Toolkit.Write(text, toolTip, style);
                         return TEXT_TOK;
 
+                    case PegiPaintingMode.Readout:
+                        Readout.Text(text);
+                        return TEXT_TOK;
+
                     default: Debug.LogError(QcLog.CaseNotImplemented(currentMode)); return TEXT_TOK;
                 }
             }
 
-            //private static TextToken Write(string text, int width) => Write(text, text, width);
 
             internal static TextToken Write(string text, string toolTip)
             {
@@ -256,6 +266,10 @@ namespace QuizCanners.Inspect
 
                     case PegiPaintingMode.UI_Toolkit:
                         Toolkit.Write(text, toolTip);
+                        return TEXT_TOK;
+
+                    case PegiPaintingMode.Readout:
+                        Readout.Text(text);
                         return TEXT_TOK;
 
                     default: Debug.LogError(QcLog.CaseNotImplemented(currentMode)); return TEXT_TOK;
@@ -285,6 +299,10 @@ namespace QuizCanners.Inspect
                         Toolkit.Write(text, toolTip);
                         return TEXT_TOK;
 
+                    case PegiPaintingMode.Readout:
+                        Readout.Text(text);
+                        return TEXT_TOK;
+
                     default: Debug.LogError(QcLog.CaseNotImplemented(currentMode)); return TEXT_TOK;
                 }
             }
@@ -310,14 +328,14 @@ namespace QuizCanners.Inspect
         private static GUIContent TextAndTip(string text)
         {
             textAndTip.text = text;
-            textAndTip.tooltip = text;
+            textAndTip.tooltip = null;
             return textAndTip;
         }
 
         private static GUIContent TextAndTip(TextLabel text)
         {
             textAndTip.text = text.label;
-            textAndTip.tooltip = text.GotToolTip ? text.toolTip : text.label;
+            textAndTip.tooltip = text.toolTip;
             return textAndTip;
         }
 
@@ -352,6 +370,7 @@ namespace QuizCanners.Inspect
 
         public static TextToken Draw(Sprite sprite, Color color, int width = DEFAULT_BUTTON_SIZE, bool alphaBlend = true)
         {
+            if (Readout.Active) return TEXT_TOK; // An image says nothing in text.
             if (!sprite)
             {
                 Icon.Empty.Draw(width);
@@ -367,9 +386,25 @@ namespace QuizCanners.Inspect
             float scale = width / max;
             float spriteW = c.width * scale;
             float spriteH = c.height * scale;
-            Rect rect = GUILayoutUtility.GetRect(spriteW, spriteH, GUILayout.ExpandWidth(false));
+            bool useNavigationSlot = Styles.DecorateNavigationRows && BlurButton.NavigationStarted && !BlurButton.ExitNavigation;
+            bool repaint = Event.current.type == EventType.Repaint;
+            Rect rect = useNavigationSlot ? BlurButton.NavigationIconRect
+                : GUILayoutUtility.GetRect(spriteW, spriteH, GUILayout.ExpandWidth(false));
+            if (BlurButton.NavigationStarted)
+            {
+                BlurButton.NavigationHasIcon = true;
+                Rect iconRect = useNavigationSlot && repaint
+                    ? BlurButton.DrawNavigationIconBackground(BlurButton.NavigationIconRect)
+                    : BlurButton.NavigationIconRect;
+                if (useNavigationSlot && repaint)
+                    iconRect = new Rect(iconRect.x + iconRect.width * 0.1f, iconRect.y + iconRect.height * 0.1f,
+                        iconRect.width * 0.8f, iconRect.height * 0.8f);
+                float iconScale = iconRect.width / Mathf.Max(spriteW, spriteH);
+                rect = new Rect(iconRect.center.x - spriteW * iconScale * 0.5f,
+                    iconRect.center.y - spriteH * iconScale * 0.5f, spriteW * iconScale, spriteH * iconScale);
+            }
 
-            if (Event.current.type != EventType.Repaint)
+            if (!repaint)
                 return TEXT_TOK;
 
             if (sprite.packed)
@@ -393,13 +428,97 @@ namespace QuizCanners.Inspect
             return TEXT_TOK;
         }
 
+        public sealed class HeartbeatState
+        {
+            private float _previousTimeSinceLastOne;
+            private bool _hasPreviousTime;
+            private readonly Gate.UnityTimeSinceStartup _sinceReceived = new();
+
+            internal Color GetColor(float timeSinceLastOne, Color heartbeatColor)
+            {
+                if (float.IsNaN(timeSinceLastOne) || float.IsInfinity(timeSinceLastOne))
+                {
+                    if (Event.current.type == EventType.Repaint)
+                    {
+                        _hasPreviousTime = false;
+                        _sinceReceived.ValueIsDefined = false;
+                    }
+                    return Color.black;
+                }
+
+                timeSinceLastOne = Mathf.Max(0, timeSinceLastOne);
+
+                // Layout must not consume a new heartbeat before the visible pass.
+                if (Event.current.type == EventType.Repaint)
+                {
+                    if (_hasPreviousTime && _previousTimeSinceLastOne > timeSinceLastOne)
+                        _sinceReceived.Start();
+
+                    _previousTimeSinceLastOne = timeSinceLastOne;
+                    _hasPreviousTime = true;
+
+                    if (timeSinceLastOne < 60)
+                        RepaintEditor();
+                }
+
+                float pulseAge = timeSinceLastOne;
+                if (_sinceReceived.TryPeekElapsed(out float sinceReceived))
+                    pulseAge = Mathf.Min(pulseAge, sinceReceived);
+
+                float pulse = 1f - Mathf.Clamp01(pulseAge * 3f);
+                Color color = Color.Lerp(GetHeartbeatColor(timeSinceLastOne, heartbeatColor),
+                    Color.Lerp(heartbeatColor, Color.white, 0.75f), pulse);
+                color.a *= Mathf.Lerp(0.5f, 1f, pulse);
+                return color;
+            }
+        }
+
+        public static TextToken HeartBeat(HeartbeatState heartbeatState, float timeSinceLastOne,
+            int width = DEFAULT_BUTTON_SIZE) =>
+            HeartBeat(heartbeatState, timeSinceLastOne, Icon.Empty, Color.green, width);
+
+        public static TextToken HeartBeat(HeartbeatState heartbeatState, float timeSinceLastOne, Color heartbeatColor,
+            int width = DEFAULT_BUTTON_SIZE) =>
+            HeartBeat(heartbeatState, timeSinceLastOne, Icon.Empty, heartbeatColor, width);
+
+        public static TextToken HeartBeat(HeartbeatState heartbeatState, float timeSinceLastOne, Icon icon,
+            int width = DEFAULT_BUTTON_SIZE) =>
+            HeartBeat(heartbeatState, timeSinceLastOne, icon, Color.green, width);
+
+        public static TextToken HeartBeat(HeartbeatState heartbeatState, float timeSinceLastOne, Icon icon,
+            Color heartbeatColor, int width = DEFAULT_BUTTON_SIZE) =>
+            HeartBeat(heartbeatState, timeSinceLastOne, icon.GetIcon(), heartbeatColor, width);
+
+        public static TextToken HeartBeat(HeartbeatState heartbeatState, float timeSinceLastOne, Sprite icon,
+            int width = DEFAULT_BUTTON_SIZE) =>
+            HeartBeat(heartbeatState, timeSinceLastOne, icon, Color.green, width);
+
+        public static TextToken HeartBeat(HeartbeatState heartbeatState, float timeSinceLastOne, Sprite icon,
+            Color heartbeatColor, int width = DEFAULT_BUTTON_SIZE) =>
+            Draw(icon, heartbeatState.GetColor(timeSinceLastOne, heartbeatColor), width);
+
+        private static Color GetHeartbeatColor(float timeSinceLastOne, Color heartbeatColor)
+        {
+            if (float.IsNaN(timeSinceLastOne) || float.IsPositiveInfinity(timeSinceLastOne))
+                return Color.black;
+
+            timeSinceLastOne = Mathf.Max(0, timeSinceLastOne);
+
+            if (timeSinceLastOne <= 1)
+                return Color.Lerp(heartbeatColor, Color.grey, timeSinceLastOne);
+
+            if (timeSinceLastOne <= 10)
+                return Color.Lerp(Color.grey, Color.blue, Mathf.InverseLerp(1, 10, timeSinceLastOne));
+
+            return Color.Lerp(Color.blue, Color.black, Mathf.InverseLerp(10, 60, timeSinceLastOne));
+        }
+
 
         public static TextToken Draw_Selected(Texture tex, int width = DEFAULT_BUTTON_SIZE, bool alphaBlend = true)
         {
             using (SetBgColorDisposable(SELECTED_COLOR))
                 Click(tex, width);
             return TEXT_TOK;
-            //return Draw(sprite, Color.white, width: width, alphaBlend: alphaBlend);
         }
 
         public static TextToken Draw(this TextLabel text, Texture image, bool alphaBlend = false) 
@@ -412,6 +531,7 @@ namespace QuizCanners.Inspect
 
         public static TextToken Draw(Texture img, int width = DEFAULT_BUTTON_SIZE, bool alphaBlend = false)
         {
+            if (Readout.Active) return TEXT_TOK; // An image says nothing in text.
             if (!img)
                 return TEXT_TOK;
 
@@ -432,6 +552,7 @@ namespace QuizCanners.Inspect
 
         public static TextToken Draw(Texture img, string toolTip, int width = DEFAULT_BUTTON_SIZE)
         {
+            if (Readout.Active) return TEXT_TOK; // An image says nothing in text.
 #if UNITY_EDITOR
             if (!PaintingGameViewUI)
             {
@@ -449,6 +570,7 @@ namespace QuizCanners.Inspect
 
         public static TextToken Draw(Texture img, string toolTip, int width, int height)
         {
+            if (Readout.Active) return TEXT_TOK; // An image says nothing in text.
 
 #if UNITY_EDITOR
             if (!PaintingGameViewUI)
@@ -472,9 +594,9 @@ namespace QuizCanners.Inspect
 
         public static TextToken Draw(this Icon icon, int size = DEFAULT_BUTTON_SIZE) => Draw(icon.GetIcon(), size, alphaBlend: true);
 
-        public static TextToken Draw(this Icon icon, string toolTip, int size = DEFAULT_BUTTON_SIZE) => Draw(icon.GetIcon().texture, toolTip, size);
+        public static TextToken Draw(this Icon icon, string toolTip, int size = DEFAULT_BUTTON_SIZE) => Readout.Active ? TEXT_TOK : Draw(icon.GetIcon().texture, toolTip, size);
 
-        public static TextToken Write(this Icon icon, string toolTip, int width, int height) => Draw(icon.GetIcon().texture, toolTip, width, height);
+        public static TextToken Write(this Icon icon, string toolTip, int width, int height) => Readout.Active ? TEXT_TOK : Draw(icon.GetIcon().texture, toolTip, width, height);
 
         #endregion
 
@@ -564,7 +686,6 @@ namespace QuizCanners.Inspect
             var text = value.label;
             if (showCopyButton)
                 WriteCopyTextButton();// && "Copy text to clipboard".PL().Click().Nl())
-                                      // SetCopyPasteBuffer(text);
             
             bool tooLong = text.Length > 2000;
 
@@ -633,12 +754,18 @@ namespace QuizCanners.Inspect
             }
         }
 
+        // Host applications can present completed copy actions in their own feedback UI.
+        public static System.Action CopyCompleted;
+
         public static void SetCopyPasteBuffer(string value, string hint = "", bool sendNotificationIn3Dview = true)
         {
-            GUIUtility.systemCopyBuffer = value;
+            CopyPasteBuffer = value;
 
             if (sendNotificationIn3Dview)
-                GameView.ShowNotification("{0} Copied to clipboard".F(hint));
+            {
+                if (CopyCompleted != null) CopyCompleted();
+                else GameView.ShowNotification("{0} Copied to clipboard".F(hint));
+            }
         }
 
         private static bool ContainsAtLeast(string text, char symbols = '\n', int occurances = 1)
@@ -666,9 +793,7 @@ namespace QuizCanners.Inspect
         #region Warning & Hints
         public static TextToken Write(System.Exception ex)
         {
-            Icon.Warning.Draw();
-            var txt = ex.ToString();
-            Write_ForCopy(txt.PL(), showCopyButton: true);
+            ex.ToString().PL().WriteWarning();
             if ("Log".PL().Click())
                 Debug.LogException(ex);
             NL();
@@ -677,27 +802,28 @@ namespace QuizCanners.Inspect
 
         public static TextToken WriteWarning(this TextLabel text)
         {
-
-#if UNITY_EDITOR
-            if (!PaintingGameViewUI)
-            {
-                PegiEditorOnly.WriteHint(text, MessageType.Warning);
-                NL();
-                //PegiEditorOnly.newLine();
-                return TEXT_TOK;
-            }
-#endif
-
-            CheckLine();
-            GUILayout.Label(text.label, Styles.Text.Warning.Current, Utils.GuiMaxWidthOption);
+            if (Readout.Active) { NL(); Readout.Warning(text); NL(); return TEXT_TOK; } // No icon or Copy button in text.
+            NL();
+            Icon.Warning.Draw();
+            // The message fills the row, so Copy sits at its right end, apart from the alert (operator, 2026-10-17).
+            text.width = -1;
+            text.style = Styles.Text.Overflow;
+            text.Write();
+            if (Icon.Copy.Click("Copy message to clipboard"))
+                SetCopyPasteBuffer(text.label);
             NL();
             return TEXT_TOK;
-
         }
 
         public static TextToken Write_Hint(this TextLabel text, bool startNewLineAfter = true)
         {
-
+            if (Readout.Active)
+            {
+                Readout.Text(text);
+                if (startNewLineAfter)
+                    NL();
+                return TEXT_TOK;
+            }
 #if UNITY_EDITOR
             if (!PaintingGameViewUI)
             {
@@ -716,10 +842,6 @@ namespace QuizCanners.Inspect
             return TEXT_TOK;
         }
         
-        public static void ResetOneTimeHint(string key) => PlayerPrefs.SetInt(key, 0);
-
-        public static void HideOneTimeHint(string key) => PlayerPrefs.SetInt(key, 1);
-
         public static StateToken WriteOneTimeHint(this TextLabel text, string key)
         {
 
@@ -740,7 +862,7 @@ namespace QuizCanners.Inspect
             }
 
             if (Icon.Done.ClickUnFocus("Got it").NL()) 
-                PlayerPrefs.SetInt(key, 1);
+                QcPlayerPrefs.SetInt(key, 1);
 
             return StateToken.True;
         }
@@ -750,37 +872,98 @@ namespace QuizCanners.Inspect
         #region Progress Bar
 
 
+        private const int PROGRESS_BAR_HEIGHT = 22;
+        private const int PROGRESS_BAR_ICON_WIDTH = PROGRESS_BAR_HEIGHT + 5;
+        private static readonly GUILayoutOption _progressBarIconMaxWidth = GUILayout.MaxWidth(PLAYTIME_GUI_WIDTH + PROGRESS_BAR_ICON_WIDTH);
+        private static readonly GUIContent _progressBarText = new();
+
         public static TextToken DrawProgressBar(this TextLabel text, float value01, bool addPercentage = false)
+            => DrawProgressBar(text, value01, addPercentage, null);
+
+        private static TextToken DrawProgressBar(TextLabel text, float value01, bool addPercentage, Icon? icon, bool dimmed = false)
         {
             int hundred = Mathf.FloorToInt(value01 * 100);
 
-#if UNITY_EDITOR
-            if (!PaintingGameViewUI)
-            {
-                if (addPercentage)
-                    text.label = "{0}: {1}%".F(text, hundred);
-
-                PegiEditorOnly.ProgressBar(text, value01);
-                return TEXT_TOK;
-            }
-#endif
             
             CheckLine();
 
-            var sb = new StringBuilder();
-         
-            for (int i=0; i < 20; i++)
+            var rect = GUILayoutUtility.GetRect(1, PROGRESS_BAR_HEIGHT, GUILayout.ExpandWidth(true),
+                icon.HasValue ? _progressBarIconMaxWidth : Utils.GuiMaxWidthOption);
+
+            if (Event.current.type != EventType.Repaint)
+                return TEXT_TOK;
+
+            if (icon.HasValue)
             {
-                if (i < value01 * 20)
-                    sb.Append("█");
-                else
-                    sb.Append("░");
+                float iconWidth = Mathf.Min(PROGRESS_BAR_ICON_WIDTH, rect.width);
+                if (icon.Value.TryGetTexture(out var sprite))
+                    DrawSprite(new Rect(rect.x, rect.y, iconWidth, rect.height), sprite);
+                rect.xMin += iconWidth;
             }
 
-            text.label = "{0}:{1} {2}%".F(text, sb.ToString(), hundred);
-            text.Write();
+            value01 = Mathf.Clamp01(value01);
+
+            var prevColor = GUI.color;
+
+            GUI.color = new Color(0f, 0f, 0f, 0.65f);
+            GUI.DrawTexture(rect, Texture2D.whiteTexture);
+
+            // Red -> yellow -> green fill, inset by 1px so the dark frame stays visible.
+            GUI.color = Color.Lerp(new Color(0.85f, 0.25f, 0.2f), new Color(0.25f, 0.8f, 0.3f), value01);
+            if (dimmed) GUI.color = Color.Lerp(GUI.color, Color.black, .55f);
+            GUI.DrawTexture(new Rect(rect.x + 1, rect.y + 1, (rect.width - 2) * value01, rect.height - 2), Texture2D.whiteTexture);
+
+            GUI.color = prevColor;
+
+            // Text sits on top of the bar: a dark shadow keeps it readable over both the fill and the empty part.
+            var style = Styles.Text.ProgressBarLabel.Current;
+            var cnt = _progressBarText;
+            cnt.text = addPercentage ? "{0}: {1}%".F(text.label, hundred) : text.label;
+            cnt.tooltip = text.toolTip;
+
+            // A label starts at the bar's left edge and ends in "..." when it does not fit (quiz, 2026-11-14), never centred.
+            style.alignment = TextAnchor.MiddleLeft;
+
+            // Pointed: one blue text, no shadow layer (quiz, 2026-11-12: "the text gets doubled. Better just make it blue.").
+            if (Styles.MouseHoverEnabled && rect.Contains(Event.current.mousePosition))
+            {
+                style.normal.textColor = new Color(0.35f, 0.65f, 1f);
+                GUI.Label(rect, cnt, style);
+            }
+            else
+            {
+                style.normal.textColor = Color.black;
+                GUI.Label(new Rect(rect.x + 1, rect.y + 1, rect.width, rect.height), cnt, style);
+                style.normal.textColor = dimmed ? Color.gray : Color.white;
+                GUI.Label(rect, cnt, style);
+            }
 
             return TEXT_TOK;
+        }
+
+        // A panel with the Dropdown look and a wide left padding: the unfolded content of a row sits inside it, in the normal text style.
+        private static readonly Styles.PegiGuiStyle _foldPanel = new(() => new GUIStyle(Styles.Dropdown.Panel.Current) { padding = new RectOffset(28, 6, 5, 5) });
+
+        public static System.IDisposable FoldPanel()
+        {
+            NL();
+            GUILayout.BeginVertical(_foldPanel.Current);
+            return new FoldPanelScope();
+        }
+
+        private sealed class FoldPanelScope : System.IDisposable
+        {
+            public void Dispose() => GUILayout.EndVertical();
+        }
+
+        // One button that is also the bar: the fill is the button's background and the label sits on it (quiz, 2026-11-11).
+        public static ChangesToken ClickProgressBar(this TextLabel text, float value01, Icon? icon = null, bool dimmed = false)
+        {
+            DrawProgressBar(text, value01, false, icon, dimmed);
+            if (Readout.Active) return ChangesToken.False;
+            var rect = GUILayoutUtility.GetLastRect();
+            bool clicked = GUI.Button(rect, GUIContent.none, GUIStyle.none) | ScriptedInput.OnButton(text.label);
+            return new ChangesToken(clicked).UnfocusOnChange(LatestInteractionEvent.Click);
         }
 
         #endregion

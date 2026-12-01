@@ -81,7 +81,11 @@ namespace QuizCanners.Utils
                     {
                         _allAssemblies = new List<AssemblySetting>();
 
-                        var entAss = AppDomain.CurrentDomain.GetAssemblies();
+#if UNITY_6000_6_OR_NEWER
+                    var entAss = UnityEngine.Assemblies.CurrentAssemblies.GetLoadedAssemblies();
+#else
+                    var entAss = AppDomain.CurrentDomain.GetAssemblies();
+#endif
 
                         foreach (var ass in entAss)
                         {

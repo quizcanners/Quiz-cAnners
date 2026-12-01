@@ -25,14 +25,28 @@ namespace QuizCanners.Inspect
 
         internal static void OnEndInspector() 
         {
-            if (!Application.isPlaying)
-                UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
+            MarkOwningSceneDirty(inspectedUnityObject);
 
             if (inspectedUnityObject)
             {
                 ClearFromPooledSerializedObjects(inspectedUnityObject);
                 EditorUtility.SetDirty(inspectedUnityObject);
             }
+        }
+
+        // Only a change to an object that lives in a loaded scene makes that scene unsaved. Assets, prefab assets and
+        // inspectors with no Unity object never touch a scene: marking the active scene for them left Bootstrap dirty, and
+        // a dirty scene blocks the EditMode test runner (PLAY-EXIT-LEAVES-BOOTSTRAP-DIRTY).
+        private static void MarkOwningSceneDirty(Object changed)
+        {
+            if (Application.isPlaying || !changed)
+                return;
+            GameObject go = changed as GameObject;
+            if (!go && changed is Component component)
+                go = component.gameObject;
+            if (!go || EditorUtility.IsPersistent(go) || !go.scene.IsValid())
+                return;
+            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(go.scene);
         }
 
         public static SerializedObject SerObj;
@@ -117,11 +131,10 @@ namespace QuizCanners.Inspect
 
             if (GlobChanged)
             {
-                if (!Application.isPlaying)
-                    UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(go ? go.scene : SceneManager.GetActiveScene());
+                MarkOwningSceneDirty(go);
 
                 EditorUtility.SetDirty(o);
-                EditorUtility.SetDirty(go);
+                if (go) EditorUtility.SetDirty(go);
                 Undo.RecordObject(o, "PEGI Editor modifications");
             }
         }
@@ -609,9 +622,6 @@ namespace QuizCanners.Inspect
         public static ChangesToken Edit_Range(TextLabel label, ref float from, ref float to, float min, float max)
         {
             START();
-            /*if (label.GotWidth)
-                EditorGUILayout.MinMaxSlider(label.ToGUIContext(), ref from, ref to, minLimit: min, maxLimit: max, GUILayout.MaxWidth(label.width));
-            else*/
                 EditorGUILayout.MinMaxSlider(label.ToGUIContext(), ref from, ref to, minLimit: min, maxLimit: max);
 
             return END();
@@ -972,17 +982,6 @@ namespace QuizCanners.Inspect
 
         }
      
-        /*
-        public static ChangesToken Edit(ref Dictionary<int, string> dic, int atKey)
-        {
-            var before = dic[atKey];
-            if (Edit_Delayed(ref before))
-            {
-                dic[atKey] = before;
-                return FeedChanged();
-            }
-            return ChangesToken.False;
-        }*/
 
         public static ChangesToken Edit(ref int val)
         {
@@ -1025,15 +1024,6 @@ namespace QuizCanners.Inspect
             val = (uint)EditorGUILayout.IntField((int)val, GUILayout.MaxWidth(width));
             return END();
         }
-        /*
-        public static bool edit(string name, ref AnimationCurve val)
-        {
-
-            BeginCheckLine();
-            val = EditorGUILayout.CurveField(name, val);
-            return EndCheckLine();
-        }
-        */
         public static ChangesToken Edit(TextLabel label, ref Vector4 val)
         {
             START();
@@ -1067,25 +1057,6 @@ namespace QuizCanners.Inspect
             text = EditorGUILayout.DelayedTextField(text);
             return END();
 
-            /*  if (KeyCode.Return.IsDown())
-              {
-                  if (text.GetHashCode().ToString() == _editedHash)
-                  {
-                      checkLine();
-                      EditorGUILayout.TextField(text);
-                      text = _editedText;
-                      return change;
-                  }
-              }
-
-              var tmp = text;
-              if (edit(ref tmp).ignoreChanges())
-              {
-                  _editedText = tmp;
-                  _editedHash = text.GetHashCode().ToString();
-              }
-
-              return false;//(String.Compare(before, text) != 0);*/
         }
 
         public static ChangesToken Edit_Delayed(ref string text, int width)
@@ -1108,25 +1079,6 @@ namespace QuizCanners.Inspect
 
             return res;
 
-            /* if (KeyCode.Return.IsDown() && (_elementIndex == editedIntegerIndex))
-             {
-                 checkLine();
-                 EditorGUILayout.IntField(val, GUILayout.Width(width));
-                 val = editedInteger;
-                 _elementIndex++; editedIntegerIndex = -1;
-                 return change;
-             }
-
-             var tmp = val;
-             if (edit(ref tmp).ignoreChanges())
-             {
-                 editedInteger = tmp;
-                 editedIntegerIndex = _elementIndex;
-             }
-
-             _elementIndex++;
-
-             return false;*/
         }
 
         public static ChangesToken Edit_Delayed(ref float val)
@@ -1144,26 +1096,6 @@ namespace QuizCanners.Inspect
             val = EditorGUILayout.DelayedFloatField(val, GUILayout.MaxWidth(width));
             return END();
 
-            /* if (KeyCode.Return.IsDown() && (_elementIndex == _editedFloatIndex))
-             {
-                 checkLine();
-                 EditorGUILayout.FloatField(val, GUILayout.Width(width));
-                 val = _editedFloat;
-                 _elementIndex++;
-                 _editedFloatIndex = -1;
-                 return change;
-             }
-
-             var tmp = val;
-             if (edit(ref tmp, width).ignoreChanges())
-             {
-                 _editedFloat = tmp;
-                 _editedFloatIndex = _elementIndex;
-             }
-
-             _elementIndex++;
-
-             return false;*/
         }
 
         public static ChangesToken Edit_Delayed(ref double val)
@@ -1188,6 +1120,24 @@ namespace QuizCanners.Inspect
         #endregion
 
         #region Property
+
+        public static ChangesToken Edit_Property(GUIContent content, string propertyName, Object obj, int width, bool includeChildren)
+        {
+            var serializedObject = (!obj ? SerObj : GetSerObj(obj));
+
+            if (serializedObject == null)
+            {
+                "No SerObj".ConstL().Write();
+                return ChangesToken.False;
+            }
+
+            SerializedProperty property = serializedObject.FindProperty(propertyName);
+
+            if (property == null)
+                "{0} not found".F(propertyName).PL().Write();
+
+            return Edit_Property_Internal(content, serializedObject: serializedObject, property: property, width: width, includeChildren: includeChildren);
+        }
 
         public static ChangesToken Edit_Property<T>(GUIContent content, List<string> memberPath, Expression<Func<T>> memberExpression, Object obj, int width, bool includeChildren)
         {
@@ -1280,12 +1230,10 @@ namespace QuizCanners.Inspect
             //  "WTF".PegiLabel().write(30);
 
             
-            //pegi.nl();
 
             EditorGUI.BeginChangeCheck();
 
             cnt ??= new GUIContent(property.displayName);
-            //cnt ??= GUIContent.none;
 
             if (width < 1)
                 EditorGUILayout.PropertyField(property, cnt, includeChildren);
@@ -1333,13 +1281,6 @@ namespace QuizCanners.Inspect
             return END();
         }
 
-        /*
-        public static ChangesToken Toggle(ref bool val, GUIContent cnt)
-        {
-            _START();
-            val = EditorGUILayout.Toggle(cnt, val);
-            return _END();
-        }*/
 
         #endregion
 
@@ -1401,9 +1342,6 @@ namespace QuizCanners.Inspect
         #region write
 
         private static readonly GUIContent imageAndTip = new();
-/*
-        private static GUIContent ImageAndTip(Texture tex) => ImageAndTip(tex, tex.GetNameForInspector_Uobj());
-       */
         private static GUIContent ImageAndTip(Texture tex, string toolTip)
         {
             imageAndTip.image = tex;
@@ -1422,17 +1360,6 @@ namespace QuizCanners.Inspect
 
             label.TryWrite();
 
-            /*
-            var style = label.style == null ? EditorStyles.miniLabel : label.style.Current;
-
-            CheckLine_Editor();
-            if (label.GotWidth)
-            {
-                EditorGUILayout.LabelField(label.ToGUIContext(), style, GUILayout.MaxWidth(label.width));
-            } else 
-            {
-                EditorGUILayout.LabelField(label.ToGUIContext(), style);
-            }*/
         }
 
         public static void ProgressBar(TextLabel label, float value) {
@@ -1581,7 +1508,6 @@ namespace QuizCanners.Inspect
         private static Type _currentReorderedType;
         private static List<Type> _currentReorderedListTypes;
         private static CollectionInspectorMeta _listMetaData;
-        private static Migration.TaggedTypes.DerrivedList _currentTaggedTypes;
 
 
         private static bool GetIsSelected(int ind) => (_listMetaData != null) 
@@ -1609,14 +1535,6 @@ namespace QuizCanners.Inspect
                 var type = typeof(T);
 
                 _currentReorderedListTypes = Migration.ICfgExtensions.TryGetDerivedClasses(type);
-
-                if (_currentReorderedListTypes == null)
-                {
-                    _currentTaggedTypes = Migration.TaggedTypes<T>.DerrivedList; // (type); //typeof(T).TryGetTaggedClasses();
-                    if (_currentTaggedTypes != null)
-                        _currentReorderedListTypes = _currentTaggedTypes.Types;
-                }
-                else _currentTaggedTypes = null;
 
                 _currentReorderedType = type;
                 _currentReorderedList = l;
@@ -1708,7 +1626,12 @@ namespace QuizCanners.Inspect
                         rect.width = 100;
 
                         if (Select_Type(ref ty, _currentReorderedListTypes, rect))
-                            Migration.TaggedTypesExtensions.TryChangeObjectType(_currentReorderedList, index, ty);
+                        {
+                            var previous = _currentReorderedList[index];
+                            var changed = Migration.CfgDecoderExtensions.TryDecodeInto<object>(previous as Migration.ICfgCustom, ty);
+                            Migration.ICfgExtensions.TryCopyIcfg(previous, changed);
+                            _currentReorderedList[index] = changed;
+                        }
                     }
                     else
                         EditorGUI.LabelField(rect, _textAndToolTip);
@@ -1717,49 +1640,11 @@ namespace QuizCanners.Inspect
             else
             {
                // var ed = 
-                   // _listMetaData.TryGetElement(index);
                 
-               /* if (ed != null && ed.unrecognized)
-                {
-
-                    if (_currentTaggedTypes != null)
-                    {
-
-                        rect.width = 100;
-                        EditorGUI.LabelField(rect, TextAndTip("UNREC {0}".F(ed.unrecognizedUnderTag), "Select New Class"));
-                        rect.x += 100;
-                        rect.width = 100;
-
-                        Type ty = null;
-
-                        if (select_Type(ref ty, _currentReorderedListTypes, rect))
-                        {
-                            el = Activator.CreateInstance(ty);
-                            _currentReorderedList[index] = el;
-
-                            var std = el as ICfg;
-
-                            if (std != null)
-                                std.Decode(ed.SetRecognized().stdDta);
-
-                        }
-                    }
-
-                }
-                else*/
                     EditorGUI.LabelField(rect, "Empty {0}".F(_currentReorderedType.ToPegiStringType()));
             }
         }
 
-        /*private static void RemoveItem(ReorderableList list)
-        {
-            var i = list.index;
-            var el = _currentReorderedList[i];
-            if (el != null && _currentReorderedType.IsUnityObject())
-                _currentReorderedList[i] = null;
-            else
-                _currentReorderedList.RemoveAt(i);
-        }*/
 
         #endregion
         

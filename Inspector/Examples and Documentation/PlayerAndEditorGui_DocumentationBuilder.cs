@@ -122,7 +122,6 @@ namespace QuizCanners.Inspect.Examples
                 public void InspectInList(ref int edited, int index)
                 {
                     string txt = ToString();
-                    // icon.Copy.Click().OnChanged(()=> pegi.SetCopyPasteBuffer(txt));
 
                     if (Icon.Enter.Click() | txt.PL().ClickText(fontSize: 18))
                         edited = index;

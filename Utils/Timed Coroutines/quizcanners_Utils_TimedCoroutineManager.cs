@@ -15,18 +15,6 @@ namespace QuizCanners.Utils
 
         public static TimedCoroutine.CallAgainRequest CallAgain(string message) => new(message: message);
 
-        /*
-        public static TimedEnumeration.CallAgain CallAfter(float seconds) =>
-            new TimedEnumeration.CallAgain(task: Task.Delay(TimeSpan.FromMilliseconds(QcMath.Seconds_To_Miliseconds(seconds))));
-
-        public static TimedEnumeration.CallAgain CallAfter(float seconds, string message) =>
-            new TimedEnumeration.CallAgain(task: Task.Delay(TimeSpan.FromMilliseconds(QcMath.Seconds_To_Miliseconds(seconds))), message: message);
-
-        public static TimedEnumeration.CallAgain CallAfter(TimeSpan timeSpan) =>
-            new TimedEnumeration.CallAgain(task: Task.Delay(timeSpan));
-
-        public static TimedEnumeration.CallAgain CallAfter(TimeSpan timeSpan, string message) =>
-            new TimedEnumeration.CallAgain(task: Task.Delay(timeSpan), message: message);*/
 
         public static TimedCoroutine.CallAgainRequest CallAfter_Thread(Action afterThisTask) =>
             new(task: Task.Run(afterThisTask));
@@ -76,7 +64,8 @@ namespace QuizCanners.Utils
                     {
                         "Task status:{0}".F(_debugTask.Status).NL();
 
-                        _debugTask.Exception?.ToString().PL().WriteBig();
+                        if (_debugTask.Exception != null)
+                            pegi.Write(_debugTask.Exception);
 
                         if ("Clear".PL().Click())
                             _debugTask = null;
@@ -210,7 +199,6 @@ namespace QuizCanners.Utils
             {
                 Debug.Log("With wait {0}. Frame: {1}".F(i, Time.frameCount));
                 yield return new TimedCoroutine.CallAgainRequest(task: Task.Delay(TimeSpan.FromMilliseconds(QcMath.Seconds_To_Miliseconds(0.3f))), message: "Sending communication token that will ask to delay execution by 0.3 seconds");
-                // yield return CallAfter(0.3f, "Sending communication token that will ask to delay execution by 0.3 seconds");
             }
 
             Debug.Log("Will start Nested Coroutine.");
@@ -226,7 +214,6 @@ namespace QuizCanners.Utils
                 pi = CalculatePi_Test(10000);
             }, "Now we are calculating Pi in a task");
 
-            //  yield return CallAgain_StoreReturnData(pi);
 
             Debug.Log("Done calculating Pi : {0}".F(pi));
 

@@ -62,6 +62,7 @@ namespace QuizCanners.Inspect
 
         public static ChangesToken InspectValueInCollection<T>(ref T el, int index, ref int inspected, CollectionInspectorMeta listMeta = null)
         {
+            using var confirmationScope = new ConfirmationDialogue.InspectionScope(typeof(T).IsValueType ? null : el);
             var changed = ChangeTrackStart();
             var isPrevious = (listMeta != null && listMeta.previouslyInspectedElement == index);
 
@@ -94,25 +95,26 @@ namespace QuizCanners.Inspect
                     if (warningText != null)
                         SetBgColor(AttentionColor);
 
-                    if (uo)
+                    using (new BlurButton.JoinedScope(join: !uo && !isShown && el is not string && !typeof(T).IsEnum))
                     {
-                        FallbackUnityObjectInspect(uo, el, ref inspected);
-                    }
-                    else
-                    {
-                        FallbackNonUnityElementInspect(ref el, ref inspected);
-                    }
-                    
-                    if ((warningText == null &&
-                            Icon.Enter.ClickUnFocus(Msg.InspectElement)) ||
-                        (warningText != null && Icon.Warning.ClickUnFocus(warningText)))
-                    {
-                        inspected = index;
-                        isPrevious = true;
+                        if (uo)
+                        {
+                            FallbackUnityObjectInspect(uo, el, ref inspected);
+                        }
+                        else
+                        {
+                            FallbackNonUnityElementInspect(ref el, ref inspected);
+                        }
+
+                        if ((warningText == null &&
+                                el.Click_Enter(Msg.InspectElement.GetText())) ||
+                            (warningText != null && Icon.Warning.ClickUnFocus(warningText)))
+                        {
+                            inspected = index;
+                            isPrevious = true;
+                        }
                     }
 
-                  //  if (!clickHighlightHandled && ClickHighlight(uo))
-                    //    isPrevious = true;
 
                     if (listMeta != null && listMeta[CollectionInspectParams.showCopyPasteOptions])
                         CopyPaste.InspectOptionsFor(ref el);
@@ -145,13 +147,7 @@ namespace QuizCanners.Inspect
                 }
                 catch (Exception ex)
                 {
-                  //  if (GlobChanged)
                         Debug.LogException(ex);
-                   /* else
-                    {
-                        pegi.Nl();
-                        Write(ex);
-                    }*/
                 }
 
                 if (changed && (typeof(T).IsValueType))
@@ -390,25 +386,31 @@ namespace QuizCanners.Inspect
 
         public static ChangesToken Edit_List_Enum<T>(this TextLabel label, List<T> list, T defaultValue = default) 
         {
-            label.style = Styles.ListLabel;
-            label.NL();
-            return Edit_List_Enum(list, defaultValue: defaultValue);
+            using (new CollectionInspector.HeaderScope(show: true, endInspection: false))
+            {
+                label.style = Styles.ListLabel;
+                label.NL();
+                return Edit_List_Enum(list, defaultValue: defaultValue);
+            }
         }
 
         public static ChangesToken Edit_List_Enum<T>(List<T> list, T defaultValue = default)
         {
             var changed = ChangeTrackStart();
             int toDelete = -1;
-            for (int i = 0; i < list.Count; i++)
+            using (new CollectionInspector.RoundedScope(show: list.Count > 0))
             {
-                var d = list[i];
+                for (int i = 0; i < list.Count; i++)
+                {
+                    var d = list[i];
 
-                Icon.Delete.Click(() => toDelete = i);
+                    Icon.Delete.Click(() => toDelete = i);
 
-                if (Edit_Enum(ref d))
-                    list[i] = d;
+                    if (Edit_Enum(ref d))
+                        list[i] = d;
 
-                NL();
+                    NL();
+                }
             }
 
             if (toDelete != -1)
@@ -424,6 +426,7 @@ namespace QuizCanners.Inspect
 
         public static ChangesToken Edit_List<T>(this TextLabel label, List<T> list, ref int inspected)
         {
+            if (Readout.Active) { Readout.Collection(label, list); return ChangesToken.False; }
             using (collectionInspector.Write_Search_ListLabel(label, ref inspected, list))
             {
                 return Edit_List(list, ref inspected);
@@ -434,6 +437,7 @@ namespace QuizCanners.Inspect
         
         public static ChangesToken Edit_List<T>(this TextLabel label, List<T> list)
         {
+            if (Readout.Active) { Readout.Collection(label, list); return ChangesToken.False; }
             using (collectionInspector.Write_Search_ListLabel(label, list))
             {
                 return Edit_List(list);
@@ -448,6 +452,7 @@ namespace QuizCanners.Inspect
 
         public static ChangesToken Edit_List<T>(this TextLabel label, List<T> list, out T added)
         {
+            if (Readout.Active) { added = default; Readout.Collection(label, list); return ChangesToken.False; }
             using (collectionInspector.Write_Search_ListLabel(label, list))
             {
                 return Edit_List(list, out added);
@@ -462,6 +467,7 @@ namespace QuizCanners.Inspect
 
         public static ChangesToken Edit_List<T>(this TextLabel label, List<T> list, ref int inspected, out T added)
         {
+            if (Readout.Active) { added = default; Readout.Collection(label, list); return ChangesToken.False; }
             using (collectionInspector.Write_Search_ListLabel(label, ref inspected, list))
             {
                 return Edit_List(list, ref inspected, out added);
@@ -470,6 +476,7 @@ namespace QuizCanners.Inspect
 
         public static ChangesToken Edit_List<T>(this CollectionInspectorMeta listMeta, List<T> list)
         {
+            if (Readout.Active) { Readout.Collection(listMeta.Label.PL(), list); return ChangesToken.False; }
             var changed = ChangeTrackStart();
             using (collectionInspector.Write_Search_ListLabel(listMeta, list)) 
             {
@@ -486,14 +493,56 @@ namespace QuizCanners.Inspect
 
         public static ChangesToken Edit_List<T>(this CollectionInspectorMeta listMeta, List<T> list, out T added)
         {
+            if (Readout.Active) { added = default; Readout.Collection(listMeta.Label.PL(), list); return ChangesToken.False; }
             using (collectionInspector.Write_Search_ListLabel(listMeta, list))
             {
                 return Edit_List(list, ref listMeta.inspectedElement_Internal, out added, listMeta);
             }
         }
 
-        public static ChangesToken Edit_List<T>(List<T> list, ref int inspected, out T added, CollectionInspectorMeta listMeta = null)
+        public static ChangesToken Edit_List<T>(this CollectionInspectorMeta listMeta, List<T> list, TaggedTypes.DerrivedList types, out T added)
         {
+            if (Readout.Active)
+                return Edit_List(list, ref listMeta.inspectedElement_Internal, out added, listMeta, types);
+
+            using (collectionInspector.Write_Search_ListLabel(listMeta, list))
+            {
+                return Edit_List(list, ref listMeta.inspectedElement_Internal, out added, listMeta, types);
+            }
+        }
+
+        public static ChangesToken Edit_List<T>(this CollectionInspectorMeta listMeta, List<T> list, TaggedTypes.DerrivedList types)
+        {
+            if (Readout.Active)
+                return Edit_List(list, ref listMeta.inspectedElement_Internal, out _, listMeta, types);
+
+            using (collectionInspector.Write_Search_ListLabel(listMeta, list))
+            {
+                return Edit_List(list, ref listMeta.inspectedElement_Internal, out _, listMeta, types);
+            }
+        }
+
+        public static ChangesToken Edit_List<T>(this TextLabel label, List<T> list, ref int inspected, TaggedTypes.DerrivedList types, out T added)
+        {
+            if (Readout.Active)
+            {
+                added = default;
+                Readout.Collection(label, list);
+                return ChangesToken.False;
+            }
+
+            using (collectionInspector.Write_Search_ListLabel(label, ref inspected, list))
+            {
+                return Edit_List(list, ref inspected, out added, null, types);
+            }
+        }
+
+        public static ChangesToken Edit_List<T>(List<T> list, ref int inspected, out T added, CollectionInspectorMeta listMeta = null) =>
+            Edit_List(list, ref inspected, out added, listMeta, null);
+
+        private static ChangesToken Edit_List<T>(List<T> list, ref int inspected, out T added, CollectionInspectorMeta listMeta, TaggedTypes.DerrivedList types)
+        {
+            if (Readout.Active) { added = default; Readout.Collection((listMeta?.Label ?? "Elements").PL(), list); return ChangesToken.False; }
             var changes = ChangeTrackStart();
 
             added = default;
@@ -520,7 +569,15 @@ namespace QuizCanners.Inspect
 
                 if (list != collectionInspector.reordering)
                 {
-                    collectionInspector.TryShowListAddNewOption(list, ref added, listMeta);
+                    if (types == null)
+                    {
+                        collectionInspector.TryShowListAddNewOption(list, ref added, listMeta);
+                        collectionInspector.TryShowListCreateNewOptions(list, ref added, listMeta);
+                    }
+                    else
+                    {
+                        collectionInspector.TryShowListCreateNewOptions(list, ref added, types, listMeta);
+                    }
 
                     if (list.Count == 0)
                     {
@@ -533,27 +590,11 @@ namespace QuizCanners.Inspect
                         {
                             int i = collectionInspector.Index;
 
-                            /*
-                            if (el.IsNullOrDestroyed_Obj())
-                            {
-                                if (typeof(Object).IsAssignableFrom(typeof(T)))
-                                {
-                                    var us = el as Object;
-
-                                    if (Edit(ref us, typeof(T), allowSceneObjects: listMeta==null ? true : listMeta.allowScreenObject))
-                                        list[i] = (T)((object)us);
-                                }
-                            }
-                            else
-                            {*/
                                 InspectValueInList(el, list, i, ref inspected, listMeta);
-                           // }
 
                             NL();
                         }
                     }
-
-                    collectionInspector.TryShowListCreateNewOptions(list, ref added, listMeta);
 
                     CopyPaste.InspectOptions<T>(listMeta);
                 }
@@ -576,107 +617,9 @@ namespace QuizCanners.Inspect
 
 
 
-            /*
-            using (collectionInspector.Write_Search_ListLabel(listMeta, list))
-            {
-                if (listMeta == null)
-                {
-                    "List Meta is Null".PegiLabel().WriteWarning(); Nl();
-                }
-                else
-                {
-                    
-                    Edit_List(list, ref listMeta.inspectedElement_Internal, out _, listMeta).OnChanged(listMeta.OnChanged);
-                }
-            }*/
 
             return changed;
         }
-
-
-        #region Tagged Types
-
-        public static ChangesToken Edit_List<T>(this CollectionInspectorMeta listMeta, List<T> list, TaggedTypes.DerrivedList types, out T added)
-        {
-            using (collectionInspector.Write_Search_ListLabel(listMeta, list))
-            {
-                return Edit_List(list, ref listMeta.inspectedElement_Internal, types, out added, listMeta);
-            }
-        }
-
-        public static ChangesToken Edit_List<T>(this CollectionInspectorMeta listMeta, List<T> list, TaggedTypes.DerrivedList types)
-        {
-            using (collectionInspector.Write_Search_ListLabel(listMeta, list))
-            {
-                return Edit_List(list, ref listMeta.inspectedElement_Internal, types, out _, listMeta);
-            }
-        }
-
-        public static ChangesToken Edit_List<T>(this TextLabel label, List<T> list, ref int inspected, TaggedTypes.DerrivedList types, out T added)
-        {
-            using (collectionInspector.Write_Search_ListLabel(label, ref inspected, list))
-            {
-                return Edit_List(list, ref inspected, types, out added);
-            }
-        }
-
-        private static ChangesToken Edit_List<T>(List<T> list, ref int inspected, TaggedTypes.DerrivedList types, out T added, CollectionInspectorMeta listMeta = null)
-        {
-            var changes = ChangeTrackStart();
-
-            added = default;
-
-            if (list == null)
-            {
-                "List of {0} is null".F(typeof(T)).PL().Write();
-
-                 return changes;
-            }
-
-            if (inspected >= list.Count)
-            {
-                inspected = -1;
-                changes.Feed(isChanged: true);
-            }
-
-            if (inspected == -1)
-            {
-                collectionInspector.Edit_List_Order(list, listMeta);
-
-                if (list != collectionInspector.reordering)
-                {
-                    foreach (var el in collectionInspector.InspectionIndexes(list, listMeta))
-                    {
-                        int i = collectionInspector.Index;
-
-                        if (el == null)
-                        {
-                            if (!Utils.IsMonoType(list, i))
-                            {
-                                (typeof(T).IsSubclassOf(typeof(Object))
-                                    ? "use edit_List_UObj"
-                                    : "is NUll").PL().Write();
-                            }
-                        }
-                        else
-                        {
-                            InspectValueInList(el, list, i, ref inspected, listMeta);
-                        }
-                        NL();
-                    }
-
-                    collectionInspector.TryShowListCreateNewOptions(list, ref added, types, listMeta).NL();
-
-                    CopyPaste.InspectOptions<T>(listMeta);
-                }
-            }
-            else collectionInspector.ExitOrDrawPEGI(list, ref inspected);
-
-            NL();
-            return changes;
-        }
-
-        #endregion
 
         #endregion
 
@@ -735,11 +678,69 @@ namespace QuizCanners.Inspect
 
         public static ChangesToken Edit_List<T>(this TextLabel label, List<T> list, System.Func<T, T> lambda) 
         {
+            if (Readout.Active) { Readout.Collection(label, list); return ChangesToken.False; }
             using (collectionInspector.Write_Search_ListLabel(label, list))
             {
                 return Edit_List(list, lambda, out _);
             }
         }
+
+        /// <summary>One-line rows of a fixed array drawn by <paramref name="lambda"/>; only the visible section is drawn.</summary>
+        public static ChangesToken Edit_Array<T>(this CollectionInspectorMeta listMeta, T[] array, System.Func<T, T> lambda)
+        {
+            if (Readout.Active) { Readout.Collection(listMeta.Label.PL(), array); return ChangesToken.False; }
+            var changed = ChangeTrackStart();
+            if (array == null)
+                return changed;
+
+            using (collectionInspector.Write_Search_ListLabel(listMeta, array))
+            {
+                foreach (var el in collectionInspector.InspectionIndexes(array, listMeta))
+                {
+                    int i = collectionInspector.Index;
+                    var ch = GUI.changed;
+                    var tmpEl = lambda(el);
+                    if (!ch && GUI.changed)
+                        array[i] = tmpEl;
+                    NL();
+                }
+                NL();
+            }
+            return changed;
+        }
+
+        /// <summary>One-line rows; <paramref name="row"/> returns true when the row was clicked, which enters <paramref name="detail"/> for that element; <paramref name="header"/> (optional) names the entered element in the header instead of the list label.</summary>
+        public static void Edit_ListWithDetail<T>(this CollectionInspectorMeta listMeta, List<T> list, System.Func<T, bool> row, System.Action<T> detail, System.Func<T, string> header = null)
+        {
+            if (Readout.Active) { Readout.Collection(listMeta.Label.PL(), list); return; }
+            if (listMeta.IsAnyEntered)
+            {
+                if (listMeta.InspectedElement >= list.Count)
+                    listMeta.IsAnyEntered = false;
+                else
+                {
+                    if (Icon.Exit.ClickUnFocus("Exit " + listMeta.Label))
+                    {
+                        listMeta.IsAnyEntered = false;
+                        return;
+                    }
+                    var element = list[listMeta.InspectedElement];
+                    (header?.Invoke(element) ?? listMeta.Label).PL(Styles.Text.Header).NL();
+                    detail(element);
+                    return;
+                }
+            }
+
+            listMeta.Edit_List(list, el =>
+            {
+                if (row(el))
+                    listMeta.InspectedElement = collectionInspector.Index;
+                return el;
+            });
+        }
+
+        /// <summary>Index of the element currently drawn by a list lambda.</summary>
+        public static int ListIndex => collectionInspector.Index;
 
         public static ChangesToken Edit_List<T>(this TextLabel label, List<T> list, System.Func<T, T> lambda, out T added) 
         {
@@ -749,7 +750,7 @@ namespace QuizCanners.Inspect
             }
         }
 
-        public static ChangesToken Edit_List<T>(List<T> list, System.Func<T, T> lambda, out T added)
+        public static ChangesToken Edit_List<T>(List<T> list, System.Func<T, T> lambda, out T added, CollectionInspectorMeta listMeta = null)
         {
             var changed = ChangeTrackStart();
 
@@ -758,13 +759,13 @@ namespace QuizCanners.Inspect
             if (collectionInspector.CollectionIsNull(list))
                 return changed;
 
-            collectionInspector.Edit_List_Order(list);
+            collectionInspector.Edit_List_Order(list, listMeta);
 
             if (list != collectionInspector.reordering)
             {
-                collectionInspector.TryShowListAddNewOption(list, ref added);
+                collectionInspector.TryShowListAddNewOption(list, ref added, listMeta);
 
-                foreach (var el in collectionInspector.InspectionIndexes(list))
+                foreach (var el in collectionInspector.InspectionIndexes(list, listMeta))
                 {
                     int i = collectionInspector.Index;
 
@@ -781,8 +782,19 @@ namespace QuizCanners.Inspect
             return changed;
         }
 
+        /// <summary>One-line lambda rows, with collection paging and change tracking owned by the shared list renderer.</summary>
+        public static ChangesToken Edit_List<T>(this CollectionInspectorMeta listMeta, List<T> list, System.Func<T, T> lambda)
+        {
+            if (Readout.Active) { Readout.Collection(listMeta.Label.PL(), list); return ChangesToken.False; }
+            using (collectionInspector.Write_Search_ListLabel(listMeta, list))
+            {
+                return Edit_List(list, lambda, out _, listMeta);
+            }
+        }
+
         public static ChangesToken Edit_List(this TextLabel name, List<string> list, System.Func<string, string> lambda)
         {
+            if (Readout.Active) { Readout.Collection(name, list); return ChangesToken.False; }
             using (collectionInspector.Write_Search_ListLabel(name, list))
             {
                 return Edit_List(list, lambda);
@@ -853,12 +865,8 @@ namespace QuizCanners.Inspect
             if (inspected == -1)
             {
 
-                //collectionInspector.Edit_List_Order(list, listMeta);
 
-               //if (list != collectionInspector.reordering)
-                //{
 
-                   // collectionInspector.TryShowListAddNewOption(list, ref added, listMeta);
 
                     foreach (var el in collectionInspector.InspectionIndexes(list, listMeta))
                     {
@@ -867,12 +875,9 @@ namespace QuizCanners.Inspect
                         if (el.IsNullOrDestroyed_Obj())
                         {
                             
-                            //if (!collectionInspector.IsMonoType(list, i))
-                            //{
                                 (typeof(T).IsSubclassOf(typeof(Object))
                                     ? "need to create edit_HashSetFor_UObj"
                                     : "is NUll").PL().Write();
-                            //}
                         }
                         else
                         {
@@ -882,12 +887,9 @@ namespace QuizCanners.Inspect
                         NL();
                     }
 
-                    //collectionInspector.TryShowListCreateNewOptions(list, ref added, listMeta);
 
                     CopyPaste.InspectOptions<T>(listMeta);
-              //  }
             }
-           // else collectionInspector.ExitOrDrawPEGI(list, ref inspected);
 
             NL();
             return changes;
@@ -1137,9 +1139,9 @@ namespace QuizCanners.Inspect
 
                 if (listMeta.IsAnyEntered && (dic.Count > listMeta.InspectedElement))
                 {
+                    ScrollState.Current?.RecordEntered(dic, listMeta.InspectedElement);
                     var el = dic.GetElementAt(listMeta.InspectedElement);
                     var val = el.Value;
-                    //var ch = GUI.changed;
                     var vaCh = pegi.ChangeTrackStart();
 
                     Nested_Inspect_Value_OrFallback(ref val);
@@ -1379,7 +1381,6 @@ namespace QuizCanners.Inspect
         
         private static ChangesToken Edit_Array<T>(ref T[] array, ref int inspected, out T added, CollectionInspectorMeta metaDatas = null)
         {
-           // Nl();
 
             var changed = ChangeTrackStart();
 
@@ -1413,9 +1414,12 @@ namespace QuizCanners.Inspect
                 if (array == collectionInspector._editingArrayOrder) 
                     return changed;
 
-                for (var i = 0; i < array.Length; i++)
+                using (new CollectionInspector.RoundedScope(show: array.Length > 0))
                 {
-                    InspectValueInArray(ref array, i, ref inspected, metaDatas).NL();
+                    for (var i = 0; i < array.Length; i++)
+                    {
+                        InspectValueInArray(ref array, i, ref inspected, metaDatas).NL();
+                    }
                 }
             }
 
@@ -1465,6 +1469,17 @@ namespace QuizCanners.Inspect
             private readonly Gate.Bool _playerPrefsChecked = new();
 
             public int Highlight(int index) => previouslyInspectedElement = index;
+
+            [NonSerialized] private int _scrolledToCount = -1;
+
+            /// <summary>Shows the newest (last) elements whenever the list grows.</summary>
+            public void ShowLastWhenGrown(int count)
+            {
+                if (_scrolledToCount == count)
+                    return;
+                _scrolledToCount = count;
+                listSectionStartIndex = Mathf.Max(0, count - 10);
+            }
 
             public int InspectedElement
             {
@@ -1654,6 +1669,68 @@ namespace QuizCanners.Inspect
         #region Internal
         internal class CollectionInspector : System.IDisposable
         {
+            // A local scope keeps nested lists and early iterator exits balanced.
+            internal readonly struct RoundedScope : System.IDisposable
+            {
+                private readonly bool _started;
+                private readonly uint _previousSplitCheckpoint;
+
+                public RoundedScope(bool show, bool includesHeader = false)
+                {
+                    _previousSplitCheckpoint = 0;
+                    _started = show && currentMode != PegiPaintingMode.UI_Toolkit
+                        && (includesHeader || collectionInspector._roundedHeaderDepth == 0);
+                    if (!_started)
+                        return;
+
+                    EndGroup();
+                    NL();
+                    _previousSplitCheckpoint = BeginDataGroup();
+                }
+
+                public void Dispose()
+                {
+                    if (!_started)
+                        return;
+
+                    EndGroup();
+                    EndDataGroup(_previousSplitCheckpoint);
+                }
+            }
+
+            // Header wrappers own the whole editor; row-only scopes remain for unlabeled callers.
+            internal readonly struct HeaderScope : System.IDisposable
+            {
+                private readonly RoundedScope _rounded;
+                private readonly bool _grouped;
+                private readonly bool _endInspection;
+
+                public HeaderScope(bool show, bool endInspection = true)
+                {
+                    _endInspection = endInspection;
+                    _grouped = show && currentMode != PegiPaintingMode.UI_Toolkit;
+                    _rounded = new RoundedScope(show: _grouped, includesHeader: true);
+                    if (_grouped)
+                        collectionInspector._roundedHeaderDepth++;
+                }
+
+                public void Dispose()
+                {
+                    try
+                    {
+                        if (_endInspection)
+                            collectionInspector.End();
+                    }
+                    finally
+                    {
+                        if (_grouped)
+                            collectionInspector._roundedHeaderDepth--;
+                        _rounded.Dispose();
+                    }
+                }
+            }
+
+            private int _roundedHeaderDepth;
             private const int SCROLL_ARROWS_WIDTH = 190;
             private const int SCROLL_ARROWS_HEIGHT = 20;
             private int DEFAULT_MAX_ELEMENTS_ON_SCREEN => PaintingGameViewUI ? 10 : 20;
@@ -1708,6 +1785,8 @@ namespace QuizCanners.Inspect
 
                 searchData.SearchString(collectionReference, out _searching, out string[] searchby);
 
+                using var rounded = new RoundedScope(show: collectionReference.Count > 0);
+
                 _sectionStartIndex = 0;
 
                 if (_searching)
@@ -1735,14 +1814,6 @@ namespace QuizCanners.Inspect
                     SkrollToBottomInternal();
                 }
 
-                /*
-                if (!_searching)
-                {
-                    while ((_sectionStartIndex > 0 && _sectionStartIndex >= _count))
-                    {
-                        _sectionStartIndex = Mathf.Max(0, _sectionStartIndex - _sectionSizeOptimal);
-                    }
-                }*/
 
                 if (_sectionStartIndex >= _count)
                     _sectionStartIndex = Mathf.Max(0, _sectionStartIndex - _sectionSizeOptimal);
@@ -1914,9 +1985,7 @@ namespace QuizCanners.Inspect
 
                 var derrivedTypesExplicit = ICfgExtensions.TryGetDerivedClasses(type);
 
-                var tagTypes = TaggedTypes<T>.DerrivedList;
-
-                if (derrivedTypesExplicit == null && tagTypes == null)
+                if (derrivedTypesExplicit == null)
                 {
                     if (type.IsAbstract || type.IsInterface)
                     {
@@ -1930,26 +1999,24 @@ namespace QuizCanners.Inspect
 
                 var hasName = typeof(T).IsSubclassOf(typeof(Object)) || typeof(IGotStringId).IsAssignableFrom(typeof(T));
 
+                var selectingDerrived = lst == addingNewOptionsInspected;
+                Icon.Add.IsFoldout("Instantiate Class Options", ref selectingDerrived);
+                if (selectingDerrived)
+                    addingNewOptionsInspected = lst;
+                else if (addingNewOptionsInspected == lst)
+                    addingNewOptionsInspected = null;
+
+                if (!selectingDerrived)
+                    return true;
+
+                NL();
                 if (hasName)
                     ListInstantiateNewName<T>();
 
                 if (!hasName || addingNewNameHolder.Length > 1)
                 {
 
-                    var selectingDerrived = lst == addingNewOptionsInspected;
-
-                    if (selectingDerrived)
-                        Line(); NL();
-
-                    (derrivedTypesExplicit == null ? "Create new {0}".F(typeof(T).ToPegiStringType()) : "Create new {0}".F(typeof(T).ToPegiStringType())).PL(Styles.Text.ClickableText).Write();
-
-                    Icon.Add.IsFoldout("Instantiate Class Options", ref selectingDerrived).NL();
-
-                    if (selectingDerrived)
-                        addingNewOptionsInspected = lst;
-                    else if (addingNewOptionsInspected == lst)
-                        addingNewOptionsInspected = null;
-
+                    NL();
                     if (selectingDerrived)
                     {
                         if (derrivedTypesExplicit != null)
@@ -1978,36 +2045,6 @@ namespace QuizCanners.Inspect
                                 }
                             }
                         }
-
-                        if (tagTypes != null)
-                        {
-                            var k = tagTypes.Keys;
-
-                            int availableOptions = 0;
-
-                            for (var i = 0; i < k.Count; i++)
-                            {
-                                if (tagTypes.CanAdd(i, lst))
-                                {
-                                    availableOptions++;
-
-                                    tagTypes.DisplayNames[i].PL().Write();
-                                    if (Icon.Create.ClickUnFocus().NL())
-                                    {
-                                        added = (T)System.Activator.CreateInstance(tagTypes.TaggedTypes.GetValueOrDefault(k[i]));
-                                        QcSharp.AddWithUniqueStringIdAndIndex(lst, added, addingNewNameHolder);
-                                        SkrollToBottom();
-                                    }
-                                }
-
-                            }
-
-                            if (availableOptions == 0)
-                                (k.Count == 0 ? "There no types derrived from {0}".F(typeof(T).ToString()) :
-                                    "Existing types are restricted to one instance per list").PL().Write_Hint();
-
-                        }
-
                     }
                 }
                 else
@@ -2067,6 +2104,7 @@ namespace QuizCanners.Inspect
 
                 return new ChangesToken(changed);
             }
+
             public void SkrollToBottom()
             {
                 _scrollDownRequested = true;
@@ -2181,136 +2219,164 @@ namespace QuizCanners.Inspect
                     ? ld.Label.PL() :
                         (currentListLabel.IsInitialized ? currentListLabel : typeof(T).ToPegiStringType().PL());
 
-            internal CollectionInspector Write_Search_DictionaryLabel<K, V>(CollectionInspectorMeta collectionMeta, Dictionary<K, V> dic) =>
+            internal HeaderScope Write_Search_DictionaryLabel<K, V>(CollectionInspectorMeta collectionMeta, Dictionary<K, V> dic) =>
                 Write_Search_DictionaryLabel(collectionMeta.Label.PL(), ref collectionMeta.inspectedElement_Internal, dic, collectionMeta);
-            internal CollectionInspector Write_Search_DictionaryLabel<K, V>(TextLabel label, ref int inspected, Dictionary<K, V> dic, CollectionInspectorMeta meta = null)
+            internal HeaderScope Write_Search_DictionaryLabel<K, V>(TextLabel label, ref int inspected, Dictionary<K, V> dic, CollectionInspectorMeta meta = null)
             {
-                SearchData sd = meta == null ? defaultSearchData : meta.searchData;
-
-                currentListLabel = label;
-
-                bool inspecting = inspected != -1;
-
-                if (!inspecting)
-                    sd.ToggleSearch(dic, label, showSearchByWarning: typeof(INeedAttention).IsAssignableFrom(typeof(V)));
-                else
+                var scope = new HeaderScope(show: inspected < 0);
+                try
                 {
-                    exitOptionHandled = true;
-                    if (Icon.ExitToList.ClickUnFocus("{0} {1}{2}".F(Msg.ReturnToCollection.GetText(), SYMBOLS.X_SYMBOL, dic.Count)))
-                        inspected = -1;
-                }
+                    SearchData sd = meta == null ? defaultSearchData : meta.searchData;
 
-                if (dic != null && inspected >= 0 && dic.Count > inspected)
-                {
-                    var el = dic.GetElementAt(inspected);
+                    currentListLabel = label;
 
-                    var keyName = el.Key.GetNameForInspector();
-                    var valName = el.Value.GetNameForInspector();
+                    bool inspecting = inspected != -1;
+                    using var joined = new BlurButton.JoinedScope(join: inspecting, exit: inspecting);
 
-                    bool isSubset = false;
-                    string nameToShow = "";
-
-                    if (valName != null)
+                    if (!inspecting)
+                        sd.ToggleSearch(dic, label, showSearchByWarning: typeof(INeedAttention).IsAssignableFrom(typeof(V)));
+                    else
                     {
-                        if (valName.Contains(keyName))
-                        {
-                            isSubset = true;
-                            nameToShow = valName;
-                        }
-                        else if (keyName.Contains(valName))
-                        {
-                            isSubset = true;
-                            nameToShow = keyName;
-                        }
+                        exitOptionHandled = true;
+                        if (Icon.ExitToList.ClickUnFocus("{0} {1}{2}".F(Msg.ReturnToCollection.GetText(), SYMBOLS.X_SYMBOL, dic.Count)))
+                            inspected = -1;
                     }
 
-                    if (meta != null && !meta[CollectionInspectParams.showDictionaryKey])
-                        label = valName.PL();
-                    else
-                        label = (isSubset ? nameToShow : "{0}:{1}".F(keyName, valName)).PL();
+                    if (dic != null && inspected >= 0 && dic.Count > inspected)
+                    {
+                        var el = dic.GetElementAt(inspected);
+
+                        var keyName = el.Key.GetNameForInspector();
+                        var valName = el.Value.GetNameForInspector();
+
+                        bool isSubset = false;
+                        string nameToShow = "";
+
+                        if (valName != null)
+                        {
+                            if (valName.Contains(keyName))
+                            {
+                                isSubset = true;
+                                nameToShow = valName;
+                            }
+                            else if (keyName.Contains(valName))
+                            {
+                                isSubset = true;
+                                nameToShow = keyName;
+                            }
+                        }
+
+                        if (meta != null && !meta[CollectionInspectParams.showDictionaryKey])
+                            label = valName.PL();
+                        else
+                            label = (isSubset ? nameToShow : "{0}:{1}".F(keyName, valName)).PL();
+                    }
+                    else label = (dic == null || dic.Count < 6) ? label : label.AddCount(dic, true);
+
+                    label.width = RemainingLength(DEFAULT_BUTTON_SIZE * 2 + 10);
+                    label.style = Styles.ListLabel;
+
+                    if (label.ClickLabel() && inspected != -1)
+                        inspected = -1;
+
+
+                    return scope;
                 }
-                else label = (dic == null || dic.Count < 6) ? label : label.AddCount(dic, true);
-
-                label.width = RemainingLength(DEFAULT_BUTTON_SIZE * 2 + 10);
-                label.style = Styles.ListLabel;
-
-                if (label.ClickLabel() && inspected != -1)
-                    inspected = -1;
-
-
-                return this;
+                catch
+                {
+                    scope.Dispose();
+                    throw;
+                }
             }
-            internal CollectionInspector Write_Search_ListLabel<T>(TextLabel label, ICollection<T> lst = null)
+            internal HeaderScope Write_Search_ListLabel<T>(TextLabel label, ICollection<T> lst = null)
             {
                 var notInsp = -1;
                 return collectionInspector.Write_Search_ListLabel(label, ref notInsp, lst);
             }
 
-            internal CollectionInspector Write_Search_ListLabel<T>(TextLabel label, ref int inspected, ICollection<T> lst)
+            internal HeaderScope Write_Search_ListLabel<T>(TextLabel label, ref int inspected, ICollection<T> lst)
             {
-                currentListLabel = label;
-
-                bool inspecting = inspected != -1;
-
-                if (!inspecting)
-                    defaultSearchData.ToggleSearch(lst, label, showSearchByWarning: typeof(INeedAttention).IsAssignableFrom(typeof(T)));
-                else
+                var scope = new HeaderScope(show: inspected < 0);
+                try
                 {
-                    exitOptionHandled = true;
-                    if (Icon.ExitToList.ClickUnFocus("{0} {1}{2}".F(Msg.ReturnToCollection.GetText(), SYMBOLS.X_SYMBOL, lst.Count)))
+                    currentListLabel = label;
+
+                    bool inspecting = inspected != -1;
+                    using var joined = new BlurButton.JoinedScope(join: inspecting, exit: inspecting);
+
+                    if (!inspecting)
+                        defaultSearchData.ToggleSearch(lst, label, showSearchByWarning: typeof(INeedAttention).IsAssignableFrom(typeof(T)));
+                    else
+                    {
+                        exitOptionHandled = true;
+                        if (Icon.ExitToList.ClickUnFocus("{0} {1}{2}".F(Msg.ReturnToCollection.GetText(), SYMBOLS.X_SYMBOL, lst.Count)))
+                            inspected = -1;
+                    }
+
+                    if (lst != null && inspected >= 0 && lst.Count > inspected)
+                        label = lst.GetElementAt(inspected).GetNameForInspector().PL();
+                    else label = (lst == null || lst.Count < 6) ? label : label.AddCount(lst, true);
+
+                    label.width = RemainingLength(DEFAULT_BUTTON_SIZE * 2 + 10);
+                    label.style = Styles.ListLabel;
+
+                    if (label.ClickLabel() && inspected != -1)
                         inspected = -1;
+
+                    return scope;
                 }
-
-                if (lst != null && inspected >= 0 && lst.Count > inspected)
-                    label = lst.GetElementAt(inspected).GetNameForInspector().PL();
-                else label = (lst == null || lst.Count < 6) ? label : label.AddCount(lst, true);
-
-                label.width = RemainingLength(DEFAULT_BUTTON_SIZE * 2 + 10);
-                label.style = Styles.ListLabel;
-
-                if (label.ClickLabel() && inspected != -1)
-                    inspected = -1;
-
-                return this;
+                catch
+                {
+                    scope.Dispose();
+                    throw;
+                }
             }
-            internal CollectionInspector Write_Search_ListLabel<T>(CollectionInspectorMeta ld, ICollection<T> lst)
+            internal HeaderScope Write_Search_ListLabel<T>(CollectionInspectorMeta ld, ICollection<T> lst)
             {
-                if (ld == null)
+                var scope = new HeaderScope(show: ld != null && !ld.IsAnyEntered);
+                try
                 {
-                    "Meta is Null. Could be due to ScriptableObject serializing private fields.".PL().WriteWarning();
-                    return this;
+                    if (ld == null)
+                    {
+                        "Meta is Null. Could be due to ScriptableObject serializing private fields.".PL().WriteWarning();
+                        return scope;
+                    }
+
+                    using var joined = new BlurButton.JoinedScope(join: ld.IsAnyEntered, exit: ld.IsAnyEntered);
+                    currentListLabel = ld.Label.PL();
+
+                    if (!ld.IsAnyEntered && ld[CollectionInspectParams.showSearchButton])
+                        ld.searchData.ToggleSearch(lst, ld.Label, showSearchByWarning: typeof(INeedAttention).IsAssignableFrom(typeof(T)));
+
+                    if (lst != null && ld.InspectedElement >= 0 && lst.Count > ld.InspectedElement)
+                    {
+                        var el = lst.GetElementAt(ld.InspectedElement);
+                        string nameToShow = el.GetNameForInspector();
+                        currentListLabel = "{0}->{1}".F(ld.Label, nameToShow).PL();
+                    }
+                    else currentListLabel = ((lst == null || lst.Count < 6) ? ld.Label : ld.Label.AddCount(lst, true)).PL();
+
+
+                    if (ld.IsAnyEntered && lst != null)
+                    {
+                        exitOptionHandled = true;
+                        if (Icon.ExitToList.ClickUnFocus("{0} {1} {2}{3}".F(Msg.ReturnToCollection.GetText(), currentListLabel, SYMBOLS.X_SYMBOL, lst.Count)))
+                            ld.IsAnyEntered = false;
+                    }
+
+                    currentListLabel.width = RemainingLength(DEFAULT_BUTTON_SIZE * 2 + 10);
+                    currentListLabel.style = Styles.ListLabel;
+
+                    if (currentListLabel.ClickLabel() && ld.InspectedElement != -1)
+                        ld.InspectedElement = -1;
+
+                    return scope;
                 }
-
-               // _toDispose.Add(Styles.Background.ListLabel.SetDisposible());
-
-                currentListLabel = ld.Label.PL();
-
-                if (!ld.IsAnyEntered && ld[CollectionInspectParams.showSearchButton])
-                    ld.searchData.ToggleSearch(lst, ld.Label, showSearchByWarning: typeof(INeedAttention).IsAssignableFrom(typeof(T)));
-
-                if (lst != null && ld.InspectedElement >= 0 && lst.Count > ld.InspectedElement)
+                catch
                 {
-                    var el = lst.GetElementAt(ld.InspectedElement);
-                    string nameToShow = el.GetNameForInspector();
-                    currentListLabel = "{0}->{1}".F(ld.Label, nameToShow).PL();
+                    scope.Dispose();
+                    throw;
                 }
-                else currentListLabel = ((lst == null || lst.Count < 6) ? ld.Label : ld.Label.AddCount(lst, true)).PL();
-
-
-                if (ld.IsAnyEntered && lst != null)
-                {
-                    exitOptionHandled = true;
-                    if (Icon.ExitToList.ClickUnFocus("{0} {1} {2}{3}".F(Msg.ReturnToCollection.GetText(), currentListLabel, SYMBOLS.X_SYMBOL, lst.Count)))
-                        ld.IsAnyEntered = false;
-                }
-
-                currentListLabel.width = RemainingLength(DEFAULT_BUTTON_SIZE * 2 + 10);
-                currentListLabel.style = Styles.ListLabel;
-
-                if (currentListLabel.ClickLabel() && ld.InspectedElement != -1)
-                    ld.InspectedElement = -1;
-
-                return this;
             }
             internal ChangesToken ExitOrDrawPEGI<T>(T[] array, ref int index, CollectionInspectorMeta ld = null)
             {
@@ -2324,6 +2390,7 @@ namespace QuizCanners.Inspect
                     {
                         NL();
 
+                        ScrollState.Current?.RecordEntered(array, index);
                         object obj = array[index];
                         if (Nested_Inspect_Object(ref obj))
                             array[index] = (T)obj;
@@ -2344,6 +2411,7 @@ namespace QuizCanners.Inspect
                 {
                     NL();
 
+                    ScrollState.Current?.RecordEntered(dic, index);
                     var item = dic.GetElementAt(index);
                     var key = item.Key;
 
@@ -2352,8 +2420,6 @@ namespace QuizCanners.Inspect
                     if (Nested_Inspect_Value_OrFallback(ref value) && typeof(T).IsValueType)
                         dic[key] = value;
 
-                 //   if (Nested_Inspect_Object(ref obj) && typeof(T).IsValueType)
-                      // dic[key] = (T)obj;
                 }
 
                 exitOptionHandled = false;
@@ -2370,6 +2436,7 @@ namespace QuizCanners.Inspect
                 {
                     NL();
 
+                    ScrollState.Current?.RecordEntered(list, index);
                     object obj = list[index];
                     if (Nested_Inspect_Object(ref obj) && typeof(T).IsValueType)
                         list[index] = (T)obj;
@@ -2385,9 +2452,6 @@ namespace QuizCanners.Inspect
                 {
                     "Dictionary of {0} is null".F(typeof(T).ToPegiStringType()).PL().Write();
 
-                    /* if ("Initialize list".ClickUnFocus().nl())
-                         list = new List<T>();
-                     else*/
                     return true;
                 }
 
@@ -2399,9 +2463,6 @@ namespace QuizCanners.Inspect
                 {
                     "List of {0} is null".F(typeof(T).ToPegiStringType()).PL().Write();
 
-                    /* if ("Initialize list".ClickUnFocus().nl())
-                         list = new List<T>();
-                     else*/
                     return true;
                 }
 
@@ -2502,6 +2563,8 @@ namespace QuizCanners.Inspect
 
                 if (array != _editingArrayOrder) return changed;
 
+                using var rounded = new RoundedScope(show: array.Length > 0);
+
                 var derivedClasses = ICfgExtensions.TryGetDerivedClasses(typeof(T));
 
                 for (var i = 0; i < array.Length; i++)
@@ -2584,8 +2647,11 @@ namespace QuizCanners.Inspect
                 {
                     NL();
 #if UNITY_EDITOR
-                    PegiEditorOnly.Reorder_List(list, listMeta);
-                    NL();
+                    using (new RoundedScope(show: list.Count > 0))
+                    {
+                        PegiEditorOnly.Reorder_List(list, listMeta);
+                        NL();
+                    }
 #endif
                 }
                 else
@@ -2752,7 +2818,6 @@ namespace QuizCanners.Inspect
                                         list.TryAdd(ret);
                                     }
 
-                                    //list.TryAdd(istd.CloneCfg());
                                     else
                                         list.TryAdd(JsonUtility.FromJson<T>(JsonUtility.ToJson(el)));
                                 }
@@ -2867,6 +2932,7 @@ namespace QuizCanners.Inspect
             internal ChangesToken InspectClassInList<T>(List<T> list, int index, ref int inspected, CollectionInspectorMeta listMeta = null) where T : class
             {
                 var el = list[index];
+                using var confirmationScope = new ConfirmationDialogue.InspectionScope(el);
                 var changed = ChangeTrackStart();
 
                 var isPrevious = (listMeta != null && listMeta.previouslyInspectedElement == index)
@@ -2925,48 +2991,49 @@ namespace QuizCanners.Inspect
 
                         iind?.IndexForInspector.ToString().PL(20).Write();
 
-                        if (!uo && pg == null && listMeta == null)
+                        using (new BlurButton.JoinedScope(join: !uo))
                         {
-                            var label = el.GetNameForInspector().PL(toolTip: Msg.InspectElement.GetText(), width: RemainingLength(DEFAULT_BUTTON_SIZE * 2 + 10));
-
-                            if (label.ClickLabel())
+                            if (!uo && pg == null && listMeta == null)
                             {
-                                inspected = index;
-                                isPrevious = true;
-                            }
-                        }
-                        else
-                        {
-                            if (uo)
-                            {
-                                if (Edit(ref uo))
-                                    list[index] = uo as T;
+                                var label = el.GetNameForInspector().PL(toolTip: Msg.InspectElement.GetText(), width: RemainingLength(DEFAULT_BUTTON_SIZE * 2 + 10));
 
-                                Texture tex = uo as Texture;
-
-                                if (tex)
+                                if (label.ClickLabel())
                                 {
-                                    if (ClickHighlight(uo, tex))
-                                        isPrevious = true;
-
-                                    clickHighlightHandled = true;
+                                    inspected = index;
+                                    isPrevious = true;
                                 }
-                                //else if (Try_NameInspect(uo))
-                                //  isPrevious = true;
                             }
-                            else if (el.GetNameForInspector().PL(toolTip: "Inspect", width: RemainingLength(DEFAULT_BUTTON_SIZE * 2 + 50)).ClickLabel())
+                            else
+                            {
+                                if (uo)
+                                {
+                                    if (Edit(ref uo))
+                                        list[index] = uo as T;
+
+                                    Texture tex = uo as Texture;
+
+                                    if (tex)
+                                    {
+                                        if (ClickHighlight(uo, tex))
+                                            isPrevious = true;
+
+                                        clickHighlightHandled = true;
+                                    }
+                                }
+                                else if (el.GetNameForInspector().PL(toolTip: "Inspect", width: RemainingLength(DEFAULT_BUTTON_SIZE * 2 + 50)).ClickLabel())
+                                {
+                                    inspected = index;
+                                    isPrevious = true;
+                                }
+                            }
+
+                            if ((warningText == null &&
+                                 el.Click_Enter(Msg.InspectElement.GetText())) ||
+                                (warningText != null && Icon.Warning.ClickUnFocus(warningText)))
                             {
                                 inspected = index;
                                 isPrevious = true;
                             }
-                        }
-                        
-                        if ((warningText == null &&
-                             Icon.Enter.ClickUnFocus(Msg.InspectElement)) ||
-                            (warningText != null && Icon.Warning.ClickUnFocus(warningText)))
-                        {
-                            inspected = index;
-                            isPrevious = true;
                         }
 
                         if (!clickHighlightHandled && ClickHighlight(uo))
@@ -3007,7 +3074,7 @@ namespace QuizCanners.Inspect
                     return;
                 }
 
-                if (type.TryGetClassAttribute<DerivedListAttribute>() != null || typeof(IGotClassTag).IsAssignableFrom(type))
+                if (type.TryGetClassAttribute<DerivedListAttribute>() != null)
                     return;
 
                 string name = null;
@@ -3037,7 +3104,7 @@ namespace QuizCanners.Inspect
 
                 var type = typeof(T);
 
-                if (!type.IsUnityObject() && (type.TryGetClassAttribute<DerivedListAttribute>() != null || typeof(IGotClassTag).IsAssignableFrom(type)))
+                if (!type.IsUnityObject() && type.TryGetClassAttribute<DerivedListAttribute>() != null)
                     return StateToken.False;
 
                 if (Icon.Add.ClickUnFocus(Msg.AddNewCollectionElement.GetText()))

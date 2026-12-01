@@ -12,7 +12,7 @@ namespace QuizCanners.Inspect
         public static class FullWindow
         {
             public const string DISCORD_SERVER = "https://discord.gg/rF7yXq3";
-            public const string SUPPORT_EMAIL = "quizcanners@gmail.com";
+            public const string SUPPORT_EMAIL = "";
 
             internal static string popUpHeader = "";
             internal static string popUpText = "";
@@ -289,8 +289,9 @@ namespace QuizCanners.Inspect
                 NL();
                 "Didn't get the answer you need?".PL().Write();
                 "Discord".PL().ClickLink(DISCORD_SERVER);
-                "Email".PL().Click(() => QcUnity.SendEmail(
-                        email: SUPPORT_EMAIL, 
+                if (!SUPPORT_EMAIL.IsNullOrEmpty())
+                    "Email".PL().Click(() => QcUnity.SendEmail(
+                        email: SUPPORT_EMAIL,
                         subject: "About this hint",
                         body: "The toolTip:{0}***{0} {1} {0}***{0} haven't answered some of the questions I had on my mind. Specifically: {0}".F(EnvironmentNl, popUpText)));
 

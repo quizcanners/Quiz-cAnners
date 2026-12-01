@@ -13,6 +13,7 @@ namespace QuizCanners.Inspect
     {
 
         public const int eng = (int)SystemLanguage.English;
+        public static SystemLanguage Language { get; set; } = SystemLanguage.English;
 
         public static LazyTranslation Get(this Msg msg)
         {
@@ -20,7 +21,7 @@ namespace QuizCanners.Inspect
             int index = (int)msg;
 
             if (coreTranslations.Initialized(index))
-                return coreTranslations.GetWhenInited(index);
+                return coreTranslations.GetWhenInited(index, (int)Language);
 
             switch (msg)
             {
@@ -77,6 +78,16 @@ namespace QuizCanners.Inspect
                 case Msg.Yes:
                     msg.Translate("YES");
                     break;
+                case Msg.Confirm:
+                    msg.Translate("Confirm");
+                    break;
+                case Msg.Cancel:
+                    msg.Translate("Cancel");
+                    break;
+
+                case Msg.Exit:
+                    msg.Translate("Exit");
+                    break;
 
                 case Msg.AreYouSure:
                     msg.Translate("Are you sure?");
@@ -120,7 +131,44 @@ namespace QuizCanners.Inspect
 
             }
 
-            return coreTranslations.GetWhenInited(index);
+            string ukrainian = msg switch
+            {
+                Msg.Texture2D => "Текстура",
+                Msg.RenderTexture => "Текстура рендерингу",
+                Msg.EditDelayed_HitEnter => "Натисніть Enter, щоб завершити редагування",
+                Msg.InspectElement => "Переглянути елемент",
+                Msg.HighlightElement => "Виділити елемент у проєкті",
+                Msg.RemoveFromCollection => "Видалити елемент зі списку",
+                Msg.AddNewCollectionElement => "Додати новий елемент",
+                Msg.AddEmptyCollectionElement => "Додати порожній елемент",
+                Msg.ReturnToCollection => "Повернутися до списку",
+                Msg.MakeElementNull => "Очистити елемент",
+                Msg.NameNewBeforeInstancing_1p => "Назва нового об’єкта: {0}",
+                Msg.New => "Новий",
+                Msg.ToolTip => "Підказка",
+                Msg.ClickYesToConfirm => "Натисніть «Так», щоб підтвердити",
+                Msg.Yes => "Так",
+                Msg.No => "Ні",
+                Msg.Confirm => "Підтвердити",
+                Msg.Cancel => "Скасувати",
+                Msg.Exit => "Вийти",
+                Msg.AreYouSure => "Ви впевнені?",
+                Msg.ClickToInspect => "Натисніть для перегляду",
+                Msg.FinishMovingCollectionElements => "Завершити переміщення",
+                Msg.MoveCollectionElements => "Упорядкувати елементи",
+                Msg.TryDuplicateSelected => "Дублювати вибрані елементи",
+                Msg.TryCopyReferences => "Скопіювати посилання",
+                Msg.Init => "Ініціалізувати",
+                Msg.List => "Список",
+                Msg.Collection => "Колекція",
+                Msg.Array => "Масив",
+                Msg.Dictionary => "Словник",
+                _ => null,
+            };
+            if (ukrainian != null)
+                coreTranslations[index].From((int)SystemLanguage.Ukrainian, ukrainian, ukrainian);
+
+            return coreTranslations.GetWhenInited(index, (int)Language);
         }
 
         public class LazyTranslation
@@ -229,7 +277,6 @@ namespace QuizCanners.Inspect
         public static void Write(this Msg m, int width) { m.GetText().PL(width).Write(); }
         public static void Write(this Msg m, string tip, int width) { m.GetText().PL(tip, width).Write(); }
         public static pegi.ChangesToken Click(this Icon icon, Msg text) => icon.ClickUnFocus(text.GetText());
-        //  public static bool Click(this icon icon, Msg text, ref bool changed) => icon.ClickUnFocus(text.GetText()).changes(ref changed);
         public static pegi.ChangesToken ClickUnFocus(this Icon icon, Msg text, int size = pegi.DEFAULT_BUTTON_SIZE) => pegi.Click(icon.GetIcon(), text.GetText(), size).UnfocusOnChange();
         public static pegi.ChangesToken ClickUnFocus(this Icon icon, Msg text, int width, int height) => pegi.Click(icon.GetIcon().texture, text.GetText(), width, height).UnfocusOnChange();
 
@@ -247,20 +294,44 @@ namespace QuizCanners.Inspect
             ReturnToCollection, MakeElementNull, NameNewBeforeInstancing_1p, New,
             ToolTip, ClickYesToConfirm, Yes, No, Exit, AreYouSure, ClickToInspect,
             FinishMovingCollectionElements, MoveCollectionElements, TryDuplicateSelected, TryCopyReferences,
-            Init, List, Collection, Array, Dictionary
+            Init, List, Collection, Array, Dictionary, Confirm, Cancel
         }
 
   
         private static class Utils 
         {
-            public static GUILayoutOption GuiMaxWidthOptionFrom(GUIContent cnt, pegi.Styles.PegiGuiStyle style) => GUILayout.MaxWidth(Mathf.Min(PLAYTIME_GUI_WIDTH, ApproximateLength(cnt.text, style.Current.fontSize)));
-            public static GUILayoutOption GuiMaxWidthOptionFrom(string txt, GUIStyle style) => GUILayout.MaxWidth(Mathf.Min(PLAYTIME_GUI_WIDTH, ApproximateLength(txt, style.fontSize)));
+            private static readonly GUIContent WidthContent = new();
 
-            public static int GuiMaxWidthFrom(string text) => Mathf.Min(PLAYTIME_GUI_WIDTH, ApproximateLength(text));
+            internal static int ContentWidth(GUIContent content, GUIStyle style, bool ellipsisMargin = false)
+            {
+                TextClipping clipping = style.clipping;
+                try
+                {
+                    style.clipping = TextClipping.Overflow;
+                    int width = Mathf.CeilToInt(style.CalcSize(content).x);
+                    // The ellipsis renderer can truncate at exactly CalcSize even with room in the row.
+                    if (ellipsisMargin) width += style.fontSize > 0 ? style.fontSize : 12;
+                    return Mathf.Max(1, width);
+                }
+                finally { style.clipping = clipping; }
+            }
+
+            public static GUILayoutOption GuiMaxWidthOptionFrom(GUIContent cnt, pegi.Styles.PegiGuiStyle style) => GUILayout.MaxWidth(ContentWidth(cnt, style.Current));
+            public static GUILayoutOption GuiMaxWidthOptionFrom(string txt, GUIStyle style)
+            {
+                WidthContent.text = txt;
+                return GUILayout.MaxWidth(ContentWidth(WidthContent, style));
+            }
+
+            public static int GuiMaxWidthFrom(string text)
+            {
+                WidthContent.text = text;
+                return ContentWidth(WidthContent, GUI.skin.label);
+            }
 
             public static GUILayoutOption GuiMaxWidthOption => GUILayout.MaxWidth(PLAYTIME_GUI_WIDTH);
             public static GUILayoutOption GuiMaxWidthOptionFrom(string text) =>
-                GUILayout.MaxWidth(GuiMaxWidthFrom(text));
+                GuiMaxWidthOptionFrom(text, GUI.skin.button);
 
             internal static bool IsMonoType<T>(System.Collections.Generic.IList<T> list, int i)
             {
@@ -277,29 +348,6 @@ namespace QuizCanners.Inspect
                 return true;
             }
 
-            public static int ApproximateLength(string label, int fontSize = -1)
-            {
-                if (label == null || label.Length == 0)
-                    return 1;
-
-                if (fontSize <= 1)
-                    fontSize = LetterSizeInPixels;
-
-                int length = fontSize * label.Length;
-
-                if (PaintingGameViewUI && length > PLAYTIME_GUI_WIDTH)
-                    return PLAYTIME_GUI_WIDTH;
-
-                int count = 0;
-                for (int i = 0; i < label.Length; i++)
-                {
-                    if (char.IsUpper(label[i])) count++;
-                }
-
-                length += (int)(count * fontSize * 0.5f);
-
-                return Mathf.Max(30, length);
-            }
         }
 
         public static bool SearchMatch_ObjectList(IEnumerable list, string searchText) => list.Cast<object>().Any(e => Try_SearchMatch_Obj(e, searchText));

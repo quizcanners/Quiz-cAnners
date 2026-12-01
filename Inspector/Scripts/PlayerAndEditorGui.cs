@@ -9,9 +9,20 @@ namespace QuizCanners.Inspect
 
     #region interfaces & Attributes
 
+    public interface IWorldBlurProvider : Singleton.IQcSingleton { bool TryGetWorldBlur(out Texture texture); }
+
+    public interface IWorldBlurButtonProvider : IWorldBlurProvider
+    {
+        bool TryGetWorldBlurButton(out Texture texture, out Material material);
+    }
+
+    public interface IHaveIcon { bool TryGetIcon(out Sprite sprite, out Icon fallbackIcon); }
+
     public interface IPEGI { void Inspect(); }
 
     public interface IPEGI_ListInspect { void InspectInList(ref int edited, int index); }
+
+    public interface IPEGI_ListSelector { void InspectInList(out bool enterClicked, ref bool selected); }
 
     public interface IPEGI_Context { void InspectContext(pegi.EnterExitContext context); }
 
@@ -42,6 +53,9 @@ namespace QuizCanners.Inspect
 
         private static bool _globChanged = false;
 
+        /// <summary>Data version of inspector edits: moves whenever an inspector control reports a change.</summary>
+        public static long ChangesRevision { get; private set; }
+
         internal static bool GlobChanged 
         {
             get => _globChanged;
@@ -49,10 +63,9 @@ namespace QuizCanners.Inspect
             {
                 // Debug Inspector
                 
-              //  if (value) // && !_globChanged)
-                 //   Debug.Log("Glob Changed to true. Was changed: {0}".F(_globChanged));
 
              
+                if (value) ChangesRevision++;
                 _globChanged = value;
             }
         }
@@ -79,9 +92,19 @@ namespace QuizCanners.Inspect
         internal static bool InspectorStarted;
 
 #if UNITY_EDITOR
-        public static void InspectEditorWindowOnGUI(Action action, ref Vector2 scrollPos) 
+        // Keep caller-owned position support for consumers of the shared library.
+        public static void InspectEditorWindowOnGUI(Action action, ref Vector2 scrollPos)
         {
-            scrollPos = EditorGUILayout.BeginScrollView(scrollPos); //, GUILayout.Width(Screen.width-3), GUILayout.Height(Screen.height - 50));
+            scrollPos = EditorGUILayout.BeginScrollView(scrollPos);
+            using (StartInspector(null, PegiPaintingMode.EditorInspector))
+                Nested_Inspect(action);
+            EditorGUILayout.EndScrollView();
+        }
+
+        public static void InspectEditorWindowOnGUI(Action action, ScrollState scroll, object root)
+        {
+            using var scrollScope = scroll.BeginDraw(root, Event.current.type);
+            scroll.AcceptScroll(EditorGUILayout.BeginScrollView(scroll.Position));
 
             using (StartInspector(null, PegiPaintingMode.EditorInspector))
             {
@@ -89,6 +112,7 @@ namespace QuizCanners.Inspect
             }
 
             EditorGUILayout.EndScrollView();
+            scroll.EndDraw();
         }
 #endif
 
@@ -107,6 +131,7 @@ namespace QuizCanners.Inspect
 
             inspectedTarget = obj;
             inspectedUnityObject = obj as UnityEngine.Object;
+            ConfirmationDialogue.BeginInspector();
             ResetInspectedChain();
 
             return QcSharp.DisposableAction(() => EndInspector());
@@ -116,6 +141,8 @@ namespace QuizCanners.Inspect
         
         private static void EndInspector()
         {
+            EndGroup();
+            ConfirmationDialogue.EndInspector();
             InspectorStarted = false;
 
             if (GlobChanged)
@@ -155,7 +182,8 @@ namespace QuizCanners.Inspect
             Nothing,
             EditorInspector,
             GameViewGUI,
-            UI_Toolkit
+            UI_Toolkit,
+            Readout
         }
 
         internal static PegiPaintingMode currentMode = PegiPaintingMode.EditorInspector;
@@ -163,7 +191,17 @@ namespace QuizCanners.Inspect
         private static int LetterSizeInPixels => PaintingGameViewUI ? 10 : 9;
 
 
-        private static int RemainingLength(int otherElements) => PaintingGameViewUI ? PLAYTIME_GUI_WIDTH - otherElements : Screen.width - otherElements;
+        // Reserve control space in the current view, not the whole monitor. A positive
+        // result keeps TextLabel's width constraint active even in a very narrow pane.
+        public static int RemainingLength(int otherElements)
+        {
+            int width = PaintingGameViewUI ? PLAYTIME_GUI_WIDTH : Screen.width;
+#if UNITY_EDITOR
+            if (!PaintingGameViewUI)
+                width = Mathf.FloorToInt(EditorGUIUtility.currentViewWidth);
+#endif
+            return Mathf.Max(1, width - otherElements);
+        }
 
 #endregion
 
@@ -197,6 +235,39 @@ namespace QuizCanners.Inspect
             GUI.backgroundColor = col;
         }
 
+        private static Color? _labelColor;
+
+        // Tints only the text of labels drawn inside the scope (ClickLabel, TextLabel.Write); icons, toggles and backgrounds keep their color.
+        // Struct scopes: per-frame panels color their rows without allocating.
+        public static LabelColorScope SetLabelColorDisposable(Color col)
+        {
+            var scope = new LabelColorScope(_labelColor);
+            _labelColor = col;
+            return scope;
+        }
+
+        public readonly struct LabelColorScope : IDisposable
+        {
+            private readonly Color? _previous;
+            internal LabelColorScope(Color? previous) => _previous = previous;
+            public void Dispose() => _labelColor = _previous;
+        }
+
+        private static GuiColorScope TintLabel()
+        {
+            if (!_labelColor.HasValue) return default;
+            _previousGuiColors.Add(GUI.color);
+            GUI.color = _labelColor.Value;
+            return new GuiColorScope(true);
+        }
+
+        public readonly struct GuiColorScope : IDisposable
+        {
+            private readonly bool _set;
+            internal GuiColorScope(bool set) => _set = set;
+            public void Dispose() { if (_set) SetPreviousGuiColor(); }
+        }
+
         public static IDisposable SetGuiColorDisposable(Color col) 
         {
             _previousGuiColors.Add(GUI.color);
@@ -220,8 +291,10 @@ namespace QuizCanners.Inspect
 
 #endregion
 
-        private static void CheckLine()
+        private static void CheckLine(bool isElement = true)
         {
+            if (isElement && _dataGroupDepth > 0)
+                unchecked { _groupContentVersion++; }
 #if UNITY_EDITOR
             if (!PaintingGameViewUI)
                 PegiEditorOnly.CheckLine_Editor();
@@ -343,7 +416,7 @@ namespace QuizCanners.Inspect
 #endif
 
             {
-                CheckLine();
+                CheckLine(isElement: false);
                 GUILayout.Space(10);
             }
         }
@@ -526,6 +599,11 @@ namespace QuizCanners.Inspect
 
         public static void NL()
         {
+            if (currentMode == PegiPaintingMode.Readout)
+            {
+                Readout.NewLine();
+                return;
+            }
             switch (currentMode) 
             {
                 case PegiPaintingMode.Nothing: Debug.LogError("Current mode is none"); return;
@@ -624,7 +702,6 @@ namespace QuizCanners.Inspect
         public static void NL(this string value)
         {
             TextLabel.Write(value, value);
-            //Write(value.PL());
             NL();
         }
 
@@ -652,7 +729,6 @@ namespace QuizCanners.Inspect
         {
             value = value.F(obj);
             TextLabel.Write(value, value);
-            //Write(value.PL());
             NL();
         }
 
@@ -660,7 +736,6 @@ namespace QuizCanners.Inspect
         {
             value = value.F(obj);
             TextLabel.Write(value, value);
-            //Write(value.PL());
             NL();
         }
 

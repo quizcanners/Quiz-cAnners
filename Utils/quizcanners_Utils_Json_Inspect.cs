@@ -41,8 +41,6 @@ namespace QuizCanners.Utils
                     if (!foldedOut)
                     {
                         name.PL().Write_ForCopy();
-                        //if (name.Length > 15 && Icon.Copy.Click("Copy name to clipboard", 20))
-                        //  GUIUtility.systemCopyBuffer = name;
                         pegi.Edit(ref str.data);
 
                         if (!str.InlineJson_Checked) 
@@ -263,7 +261,6 @@ namespace QuizCanners.Utils
             {
                 if (data.IsNullOrEmpty())
                 {
-                    //Debug.LogError("Data is null or empty");
                     return null;
                 }
 
@@ -378,7 +375,6 @@ namespace QuizCanners.Utils
                             if (c == '"')
                             {
                                 insideTextData = !insideTextData;
-                               // break;
                             }
 
                             CheckForElementStartOrEnd();

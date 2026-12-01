@@ -68,11 +68,20 @@ namespace QuizCanners.Utils
 
         #region Generics
  
+        // One count of the pushes that changed a global the map is drawn with (properties that opt in with MarksMapDirty).
+        // The map's render mode reads it once per frame after every owner has pushed its values, so a change made this
+        // frame is drawn and grabbed for the Liquid Glass this frame. A push of the same value adds nothing.
+        public static int MapGlobalVersion { get; private set; }
+        // Name of the property that made the latest bump; the compass names it (a reference, no allocation).
+        public static string MapGlobalLastName { get; private set; }
+
         public abstract class IndexGeneric<T> : BaseShaderPropertyIndex {
+            public bool MarksMapDirty;
             
             [SerializeField] public T LatestValue;
             public bool GlobalValueSet { get; private set; }
             private bool lastValueSet;
+            private T _lastGlobalPushed;
 
             public abstract T Get(Material mat);
             public abstract T Get(MaterialPropertyBlock block);
@@ -92,8 +101,14 @@ namespace QuizCanners.Utils
                 set
                 {
                     LatestValue = value;
+
+                    if (GlobalValueSet && System.Collections.Generic.EqualityComparer<T>.Default.Equals(value, _lastGlobalPushed))
+                        return;
+
                     GlobalValue_Internal = value;
+                    _lastGlobalPushed = value;
                     GlobalValueSet = true;
+                    if (MarksMapDirty) { MapGlobalVersion++; MapGlobalLastName = name; }
                 }
             }
 
@@ -179,14 +194,6 @@ namespace QuizCanners.Utils
                 mat.SetShaderKeyword(_featureDirective, DirectiveEnabledForLastValue);
             }
 
-            /*
-            public virtual Renderer SetOn(Renderer renderer, MaterialPropertyBlock block, T value)
-            {
-                LatestValue = value;
-                SetLatestValueOn(renderer, block);
-                return renderer;
-            }
-            */
             protected IndexWithShaderFeatureGeneric(string name, string featureDirective) : base(name)
             {
                 _featureDirective = featureDirective;
@@ -404,8 +411,6 @@ namespace QuizCanners.Utils
             public override void InspectInList(ref int edited, int ind) => InspectValue();
             public override void Inspect()
             {
-               // base.Inspect();
-               // pegi.Nl();
                 InspectValue().NL();
             }
 
@@ -600,15 +605,10 @@ namespace QuizCanners.Utils
             {
                 _colorSpaceChecked = true;
                 ConvertToLinear = QualitySettings.activeColorSpace == ColorSpace.Linear;
-                /*
-                #if UNITY_EDITOR
-                ConvertToLinear = UnityEditor.PlayerSettings.colorSpace == ColorSpace.Linear;
-                #endif*/
             }
 
             public override void Inspect()
             {
-               //base.Inspect();
                 if (name.PL().Edit(ref LatestValue, hdr: true).NL() && GlobalValueSet)
                     GlobalValue = LatestValue;
             }
@@ -842,7 +842,6 @@ namespace QuizCanners.Utils
             {
                 if (!LatestValue)
                 {
-                   // QcUtils.ChillLogger.LogErrorOnce(name+"noTex", ()=>"{0} was not set. Can't Update {1} ".F(name, FILL_ASPECT_RATION_SUFFIX));
                     return;
                 }
                 
@@ -918,8 +917,6 @@ namespace QuizCanners.Utils
             private LocalKeyword _local;
             private Shader _cachedShader;
 
-            private readonly Gate.Bool _valueGate = new();
-
             public MaterialInstancer.Base SetOn(MaterialInstancer.Base instancer, bool isTrue)
             {
                 var mat = instancer.GetInstance();
@@ -929,24 +926,18 @@ namespace QuizCanners.Utils
 
             public void SetOn(Material material, bool isTrue)
             {
-                if (!_valueGate.TryChange(isTrue))
+                if (!material)
                     return;
 
-                if (_cachedShader == null || _cachedShader != material.shader)
+                if (_cachedShader != material.shader)
                 {
                     _cachedShader = material.shader;
                     _local = new LocalKeyword(material.shader, _keyword);
                 }
 
-                material.SetKeyword(_local, isTrue);
+                if (material.IsKeywordEnabled(_local) != isTrue)
+                    material.SetKeyword(_local, isTrue);
             }
-
-            public void Clear()
-            {
-                _cachedShader = null;
-                _valueGate.ValueIsDefined = false;
-            }
-
 
             public LocalShaderKeyword(string keyword) 
             {
@@ -958,7 +949,7 @@ namespace QuizCanners.Utils
             public override string ToString() => _keyword;
             public void Inspect()
             {
-                "{0} = {1}".F(_keyword, _cachedShader != null ? _valueGate.CurrentValue : "Uninitialized").NL();
+                _keyword.NL();
             }
 
         
@@ -1248,6 +1239,7 @@ namespace QuizCanners.Utils
         public class ShaderName
         {
             private readonly string _name;
+            private readonly Func<string, Shader> _resolve;
             private Shader _shader;
             private bool _triedToFind;
 
@@ -1256,8 +1248,9 @@ namespace QuizCanners.Utils
             public void Reload() 
             {
                 _triedToFind = true;
-                _shader = null;
-                Debug.LogError("ShaderName cannot resolve '{0}' by name. Use serialized shader references or MaterialInstancer.ByShader.".F(_name));
+                _shader = _resolve?.Invoke(_name);
+                if (!_shader)
+                    Debug.LogError("ShaderName cannot resolve '{0}'. Assign a shader reference or supply a shader resolver.".F(_name));
             }
 
             public Shader Shader 
@@ -1271,7 +1264,13 @@ namespace QuizCanners.Utils
                 }
             }
 
-            public ShaderName (string name) { _name = name; }
+            public ShaderName(string name) : this(name, null) { }
+
+            public ShaderName(string name, Func<string, Shader> resolve)
+            {
+                _name = name;
+                _resolve = resolve;
+            }
         }
     }
 
@@ -1402,8 +1401,8 @@ namespace QuizCanners.Utils
     {
         public override void OnGUI(Rect pos, UnityEditor.SerializedProperty prop, GUIContent label) 
         {
-            if (prop.Inspect("latestValue", pos, label))
-                prop.GetValue<ShaderProperty.TextureValue>().SetGlobal();
+            if (prop.Inspect(nameof(ShaderProperty.TextureValue.LatestValue), pos, label))
+                ((ShaderProperty.TextureValue)prop.boxedValue).SetGlobal();
         }
     }
 

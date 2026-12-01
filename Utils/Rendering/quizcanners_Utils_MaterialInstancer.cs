@@ -22,11 +22,14 @@ namespace QuizCanners.Utils
             }
         }
 
+#if QC_UGUI
         [Serializable]
         public class ForUiGraphics : Base, IPEGI
         {
             [SerializeField] public List<UnityEngine.UI.Graphic> materialUsers = new();
             [NonSerialized] private Material _materialInstance;
+            [NonSerialized] private readonly bool _ownsRuntimeInstance;
+            [NonSerialized] private List<(UnityEngine.UI.Graphic graphic, Material original)> _originalMaterials;
 
 
 
@@ -35,6 +38,7 @@ namespace QuizCanners.Utils
                 if (_materialInstance)
                     return _materialInstance;
 
+                ReleaseOwnedInstance();
                 if (materialUsers.IsNullOrEmpty())
                 {
                     QcLog.ChillLogger.LogErrorOnce("No Graphic Assigned", key: "NoGrph");
@@ -56,10 +60,21 @@ namespace QuizCanners.Utils
                 }
 
                 _materialInstance = UnityEngine.Object.Instantiate(first.material);
+                if (_ownsRuntimeInstance)
+                {
+                    _materialInstance.hideFlags = HideFlags.HideAndDontSave;
+                    _originalMaterials = new(materialUsers.Count);
+#if UNITY_EDITOR
+                    UnityEditor.AssemblyReloadEvents.beforeAssemblyReload += ReleaseBeforeAssemblyReload;
+#endif
+                }
 
                 foreach (var u in materialUsers)
-                    if (u)
-                        u.material = _materialInstance;
+                {
+                    if (!u) continue;
+                    _originalMaterials?.Add((u, u.material));
+                    u.material = _materialInstance;
+                }
 
                 return _materialInstance;
             }
@@ -67,6 +82,43 @@ namespace QuizCanners.Utils
             public ForUiGraphics(UnityEngine.UI.Graphic graphic)
             {
                 materialUsers.Add(graphic);
+            }
+
+            public ForUiGraphics(UnityEngine.UI.Graphic graphic, bool ownsRuntimeInstance) : this(graphic)
+            {
+                _ownsRuntimeInstance = ownsRuntimeInstance;
+            }
+
+            public void ReleaseOwnedInstance() => ReleaseOwnedInstance(immediate: false);
+
+#if UNITY_EDITOR
+            private void ReleaseBeforeAssemblyReload() => ReleaseOwnedInstance(immediate: true);
+#endif
+
+            private void ReleaseOwnedInstance(bool immediate)
+            {
+                if (_originalMaterials == null) return;
+#if UNITY_EDITOR
+                UnityEditor.AssemblyReloadEvents.beforeAssemblyReload -= ReleaseBeforeAssemblyReload;
+#endif
+                Material instance = _materialInstance;
+                var originals = _originalMaterials;
+                _materialInstance = null;
+                _originalMaterials = null;
+                try
+                {
+                    foreach (var (graphic, original) in originals)
+                        if (graphic && ReferenceEquals(graphic.material, instance))
+                            graphic.material = original;
+                }
+                finally
+                {
+                    if (instance)
+                    {
+                        if (immediate) UnityEngine.Object.DestroyImmediate(instance);
+                        else instance.DestroyWhateverUnityObject();
+                    }
+                }
             }
 
             public ForUiGraphics()
@@ -80,6 +132,7 @@ namespace QuizCanners.Utils
             }
         }
 
+#endif
         [Serializable]
         public class ForMeshRenderer : Base, IPEGI, IPEGI_ListInspect
         {
@@ -145,13 +198,38 @@ namespace QuizCanners.Utils
 
                 materialInstance.name = "Instanced material of {0}".F(first.name);
 
-            //    Debug.Log("Instancing material for {0}".F(first.name));
-
+                _authoredMaterials = new(materialUsers.Count);
                 foreach (var u in materialUsers)
                     if (u)
+                    {
+                        _authoredMaterials.Add((u, u.sharedMaterial));
                         u.sharedMaterial = materialInstance;
+                    }
 
                 return materialInstance;
+            }
+
+            [NonSerialized] private List<(Renderer renderer, Material authored)> _authoredMaterials;
+
+            // The copy is this instancer's own: the owner releases it on disable, which gives each renderer
+            // back its authored material, so the next enable starts from the asset like a cold start.
+            public void ReleaseInstance()
+            {
+                Material instance = materialInstance;
+                var authored = _authoredMaterials;
+                materialInstance = null;
+                _authoredMaterials = null;
+                try
+                {
+                    if (authored != null)
+                        foreach (var (renderer, original) in authored)
+                            if (renderer && ReferenceEquals(renderer.sharedMaterial, instance))
+                                renderer.sharedMaterial = original;
+                }
+                finally
+                {
+                    if (instance) instance.DestroyWhateverUnityObject();
+                }
             }
 
             public void InspectInList(ref int edited, int index)
@@ -236,7 +314,7 @@ namespace QuizCanners.Utils
                 {
                     instance = new Material(shader);
                 }
-                else
+                else if (instance.shader != shader)
                 {
                     instance.shader = shader;
                 }

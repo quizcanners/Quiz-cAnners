@@ -5,7 +5,9 @@ using System.Runtime.CompilerServices;
 using QuizCanners.Inspect;
 using QuizCanners.Utils;
 using UnityEngine;
+#if QC_UGUI
 using UnityEngine.UI;
+#endif
 using Object = UnityEngine.Object;
 
 namespace QuizCanners.Lerp
@@ -32,7 +34,6 @@ namespace QuizCanners.Lerp
                 protected float _currentTime;
                 protected float _fraction01;
 
-                //  protected virtual bool IsNotInitialized(T val) => val.Equals(default(T));
 
                 public bool HasTarget { get; private set; }
 
@@ -208,77 +209,6 @@ namespace QuizCanners.Lerp
 
         #region Float
 
-        /*
-        public class SmoothLerpState 
-        {
-            private float _previousSpeed;
-            private float _from;
-            private float _target;
-
-            private float _totalDistance;
-            private float _speed;
-            float _totalTime;
-            float _currentTime;
-
-            bool _enabled;
-
-            private readonly Gate.Frame _updateFrame = new();
-
-            public void Update(ref float value) 
-            {
-                if (!_enabled)
-                    return;
-
-                if (!_updateFrame.TryEnter())
-                    return;
-
-                _currentTime += Time.deltaTime;
-
-                float previousInertion = _previousSpeed * _currentTime;
-
-                float rawfraction01 = Mathf.Clamp01(_currentTime / _totalTime);
-
-                if (Mathf.Approximately(rawfraction01, 1))
-                {
-                    _enabled = false;
-                    _speed = 0;
-                    value = _target;
-                }
-                else
-                {
-                    float fraction01 = Mathf.SmoothStep(0, 1, Mathf.SmoothStep(0, 1, rawfraction01));
-                    float inertion = Mathf.Lerp(previousInertion, 0, 1f - Mathf.Pow(1 - rawfraction01, 3));
-                    var prevValue = value;
-                    value = Mathf.Lerp(_from + inertion, _target, fraction01);
-                    _speed = (value - prevValue) / Time.deltaTime;
-                }
-            }
-
-            public void SetLerpTarget(ref float from, float to, float timeToReach) 
-            {
-                _from = from;
-                _target = to;
-                _totalDistance = Mathf.Abs(to - from);
-                _enabled = _totalDistance > 0;
-
-                _totalTime = timeToReach;
-                _currentTime = 0;
-                _previousSpeed = _speed;
-
-                Update(ref from);
-            }
-        }
-
-        public static bool IsSmoothLerp(ref float from, float to, float duration, bool unscaledTime, float precision = 0.01f)
-        {
-            var deltaTime = GetDeltaTime(unscaledTime);
-
-            float fraction = 1f - Mathf.Pow(precision, deltaTime / duration);
-
-            from = Mathf.Lerp(from, to, fraction);
-
-            return fraction > 0.999f;
-        }*/
 
         [MethodImpl(INLINE)]
         public static float ExpLerp(float from, float to, float portion) => Mathf.Pow(from, 1 - portion) * Mathf.Pow(to, portion);
@@ -363,6 +293,10 @@ namespace QuizCanners.Lerp
 
         public static float LerpBySpeed(float from, float to, float speed, bool unscaledTime)
             => from == to ? to : Mathf.LerpUnclamped(from, to, SpeedToPortion(speed, Mathf.Abs(from - to), unscaledTime: unscaledTime));
+
+        // Explicit elapsed time keeps state owners and their tests on the same finite-speed rule.
+        public static float LerpBySpeed(float from, float to, float speed, float deltaTime)
+            => Mathf.MoveTowards(from, to, Mathf.Max(0, speed) * Mathf.Max(0, deltaTime));
 
         public static float LerpBySpeed(float from, float to, float speed, out float portion, bool unscaledTime)
         {
@@ -651,19 +585,23 @@ namespace QuizCanners.Lerp
                 isLerping = true;
             }
 
-            if (disableGameObject)
+            // Callers run this every frame; only touch the object when its state changes.
+            if (disableGameObject && grp.gameObject.activeSelf != alpha > 0)
                 grp.gameObject.SetActive(alpha > 0);
 
             if (controlRaycasts) 
             {
                 bool rc = alpha > 0.25f;
-                grp.interactable = rc;
-                grp.blocksRaycasts = rc;
+                if (grp.interactable != rc)
+                    grp.interactable = rc;
+                if (grp.blocksRaycasts != rc)
+                    grp.blocksRaycasts = rc;
             }
 
             return isLerping;
         }
 
+#if QC_UGUI
         public static bool IsLerpingAlphaBySpeed<T>(this List<T> graphicList, float alpha, float speed) where T : Graphic
         {
 
@@ -684,9 +622,11 @@ namespace QuizCanners.Lerp
             var changing = false;
 
             var col = img.color;
+            float previousAlpha = col.a;
             col.a = LerpBySpeed(col.a, alpha, speed, unscaledTime: true);
 
-            img.color = col;
+            if (col.a != previousAlpha)
+                img.color = col;
             changing |= !Mathf.Approximately(col.a, alpha);
 
             return changing;
@@ -734,6 +674,7 @@ namespace QuizCanners.Lerp
             return false;
         }
 
+#endif
         #endregion
 
         public static void Update(this LerpContext ld, ILinkedLerping target, bool canSkipLerp)

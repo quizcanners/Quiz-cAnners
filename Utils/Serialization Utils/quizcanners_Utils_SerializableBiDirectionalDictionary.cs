@@ -36,7 +36,6 @@ namespace QuizCanners.Utils
         
         public bool TryGetKey(TValue value, out TKey key)
         {
-           // EnsureInverseDictionaryIsValid();
             return _inverseDictionary.TryGetValue(value, out key);
         }
         
@@ -50,7 +49,6 @@ namespace QuizCanners.Utils
             if ("Check validity".PL().Click() && !IsInverseDictionaryValid())
             {
                 Debug.LogError("Dictionaries out of sync!"); //.PL(pegi.Styles.Text.Warning);
-              //  if ("Repair".PL().Click())
                     RebuildInverseDictionary();
             }
 
@@ -102,7 +100,6 @@ namespace QuizCanners.Utils
 
         public bool RemoveByValue(TValue value)
         {
-           // EnsureInverseDictionaryIsValid();
 
             if (_inverseDictionary.TryGetValue(value, out var key))
             {

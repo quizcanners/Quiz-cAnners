@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 
+#if QC_UGUI
 using Graphic = UnityEngine.UI.Graphic;
+#endif
 using Object = UnityEngine.Object;
 using System.Reflection;
 using UnityEngine.SceneManagement;
@@ -245,22 +247,6 @@ namespace QuizCanners.Utils {
 #endif
 
         #endregion
-        /*
-        public static float GetLength(this NavMeshPath path) 
-        {
-            float totalLength = 0;
-            Vector3 from = path.corners[0];
-
-            for (int i=1; i<path.corners.Length; i++) 
-            {
-                var next = path.corners[i];
-                totalLength += Vector3.Distance(from, next);
-                from = next;
-            }
-
-            return totalLength;
-        }
-        */
         public static void RefreshLayoutHack(MonoBehaviour tf)
         {
             if (!tf)
@@ -430,6 +416,7 @@ namespace QuizCanners.Utils {
 
         #endregion
 
+#if QC_UGUI
         public static void TrySet(this List<UnityEngine.UI.Image> list, Sprite to)
         {
             if (!list.IsNullOrEmpty())
@@ -438,6 +425,7 @@ namespace QuizCanners.Utils {
                         e.sprite = to;
         }
 
+#endif
         public static List<T> CreateUiElement<T>(GameObject[] targets = null, Action<T> onCreate = null) where T : Component
         {
 
@@ -491,6 +479,7 @@ namespace QuizCanners.Utils {
             return rg;
         }
 
+#if QC_UGUI
         public static bool TrySetAlpha_DisableGameObjectIfZero(this Graphic graphic, float alpha)
         {
             if (!graphic) 
@@ -577,6 +566,7 @@ namespace QuizCanners.Utils {
                 g.TrySetColor_RGBA(color);
         }
 
+#endif
         #endregion
 
         #region Components & GameObjects
@@ -758,9 +748,14 @@ namespace QuizCanners.Utils {
             if (!tex) 
                 return;
 
-            if (tex is RenderTexture rtTex) 
+            if (tex is RenderTexture rtTex)
+            {
+                if (RenderTexture.active == rtTex)
+                    RenderTexture.active = null;
                 rtTex.Release();
-            
+            }
+
+            OnDemandRenderTexture.RenderTextureBufferBase.Untrack(tex);
             tex.DestroyWhateverUnityObject();
         }
         public static void DestroyWhatever(this GameObject go) => go.DestroyWhateverUnityObject();
@@ -799,21 +794,6 @@ namespace QuizCanners.Utils {
 
         #region Audio 
 
-        /*
-                private static Type audioUtilClass;
-
-#if UNITY_EDITOR
-                private static Type AudioUtilClass
-                {
-                    get
-                    {
-                        if (audioUtilClass == null)
-                            audioUtilClass = typeof(AudioImporter).Assembly.GetType("UnityEditor.AudioUtil");
-
-                        return audioUtilClass;
-                    }
-                }
-#endif*/
 
         // private static MethodInfo playClipMethod;
 
@@ -832,25 +812,6 @@ namespace QuizCanners.Utils {
         public static void Play(this AudioClip clip, Vector3 position, float volume = 1)
         {
 
-            //  var rqst = new EditorAudioPlayRequest(clip);
-            /*
-            if (!clip) return rqst;
-
-#if UNITY_EDITOR
-            if (playClipMethod == null)
-            {
-                playClipMethod = AudioUtilClass.GetMethod("PlayClip",
-                    BindingFlags.Static | BindingFlags.Public,
-                    null, new[] { typeof(AudioClip) }, null
-                );
-            }
-
-            if (playClipMethod != null)
-                playClipMethod.Invoke(null, new object[] { clip });
-            else
-                Debug.LogError("Play Clip Meshod not found");
-
-#else*/
 
             if (Application.isPlaying)
                 AudioSource.PlayClipAtPoint(clip, position, volume);
@@ -872,7 +833,6 @@ namespace QuizCanners.Utils {
 
 
 
-            // return rqst;
         }
 
 
@@ -988,7 +948,6 @@ namespace QuizCanners.Utils {
 
         }
 
-        //private static int Write(ref MemoryStream stream, short val) => Write(ref stream, BitConverter.GetBytes(val));
 
         private static void Write(ref MemoryStream stream, int val) => Write(ref stream, BitConverter.GetBytes(val));
 
@@ -1000,36 +959,6 @@ namespace QuizCanners.Utils {
             stream.Write(bytes, 0, count);
         }
 
-        /* public class EditorAudioPlayRequest
-         {
-
-             public AudioClip clip;
-
-             public void FromTimeOffset(float timeOff)
-             {
-
-                 if (!clip)
-                     return;
-
-#if UNITY_EDITOR
-                 if (!Application.isPlaying)
-                 {
-                     if (setClipSamplePositionMethod == null)
-                         setClipSamplePositionMethod = AudioUtilClass.GetMethod("SetClipSamplePosition",
-                             BindingFlags.Static | BindingFlags.Public);
-
-                     int pos = (int)(clip.samples * Mathf.Clamp01(timeOff / clip.length));
-
-                     setClipSamplePositionMethod.Invoke(null, new object[] { clip, pos });
-                 }
-#endif
-             }
-
-             public EditorAudioPlayRequest(AudioClip clip)
-             {
-                 this.clip = clip;
-             }
-         }*/
 
         public static float GetLoudestPointInSeconds(this AudioClip clip)
             => clip.GetFirstLoudPointInSeconds(1);
@@ -1077,10 +1006,8 @@ namespace QuizCanners.Utils {
             if (start < 0)
                 return s;
 
-            //if (start < 2) 
             return s[(start + len + 1)..];
 
-            //return s.Substring(start+len + 1);
         }
 
         public static bool Contains(this LayerMask layermask, int layer) => layermask == (layermask | (1 << layer));
@@ -1102,7 +1029,6 @@ namespace QuizCanners.Utils {
             }
 
             return false;
-            //return defines.Contains(define);
 #else
                 return true;
 #endif
@@ -1119,8 +1045,6 @@ namespace QuizCanners.Utils {
             var definesUnsplit = PlayerSettings.GetScriptingDefineSymbols(namedBuildTarget);
             var defines = definesUnsplit.Split(';');
 
-            //  var buildTargetGroup = EditorUserBuildSettings.selectedBuildTargetGroup;
-            // var defines = PlayerSettings.GetScriptingDefineSymbolsForGroup(buildTargetGroup);
 
       
             if (Contains(val) == to)
@@ -1134,7 +1058,6 @@ namespace QuizCanners.Utils {
             }
 
             PlayerSettings.SetScriptingDefineSymbols(namedBuildTarget, definesUnsplit);
-            //  PlayerSettings.SetScriptingDefineSymbolsForGroup(buildTargetGroup, defines);
 
             return;
 
@@ -1166,7 +1089,6 @@ namespace QuizCanners.Utils {
         {
 #if UNITY_EDITOR
             pegi.Handle.SceneSetDirty(obj);
-            //SceneView.RepaintAll();
             UnityEditorInternal.InternalEditorUtility.RepaintAllViews();
 #endif
         }
@@ -1199,7 +1121,6 @@ namespace QuizCanners.Utils {
         public static void FocusOn(Object go)
         {
 #if UNITY_EDITOR
-            //Debug.Log("Refocusing on " + go);
             var tmp = new Object[1];
             tmp[0] = go;
             Selection.objects = tmp;
@@ -1653,42 +1574,22 @@ namespace QuizCanners.Utils {
 
         public static List<string> GetProperties(this Material m, UnityEngine.Rendering.ShaderPropertyType type)
         {
-            var fNames = new List<string>();
+            var shader = m ? m.shader : null;
+            if (!shader)
+                return new List<string>();
 
-
-#if UNITY_EDITOR
-            if (!m)
-                return fNames;
-
-            var key = new MaterialPropertyCacheKey(m.shader, type);
-
+            var key = new MaterialPropertyCacheKey(shader, type);
             if (s_materialPropertyNamesByShaderAndType.TryGetValue(key, out var cachedNames))
                 return new List<string>(cachedNames);
 
-            Object[] mat = new Object[1];
-            mat[0] = m;
-            MaterialProperty[] props;
+            var names = new List<string>();
+            int count = shader.GetPropertyCount();
+            for (int index = 0; index < count; index++)
+                if (shader.GetPropertyType(index) == type)
+                    names.Add(shader.GetPropertyName(index));
 
-            try {
-                props = MaterialEditor.GetMaterialProperties(mat);
-            }
-            catch {
-                return fNames;
-            }
-
-            if (props == null) return fNames;
-
-            foreach (var p in props)
-            {
-                if (p.propertyType == type)
-                    fNames.Add(p.name);
-            }
-
-            s_materialPropertyNamesByShaderAndType[key] = fNames.ToArray();
-            
-#endif
-
-            return fNames;
+            s_materialPropertyNamesByShaderAndType[key] = names.ToArray();
+            return names;
         }
 #endif
 
@@ -2620,71 +2521,7 @@ return false;
             return false;
         }
 
-        /*
-        public static bool TryGetSubMeshIndex(this Mesh mesh, int triangleIndex, out int subMeshIndex)
-        { 
-            subMeshIndex = 0;
 
-            if (!mesh)
-                return false;
-
-            if (mesh.isReadable == false)
-            {
-                QcLog.ChillLogger.LogWarningOnce("Mesh {0} is not readable".F(mesh.name), mesh.name, mesh);
-                return false;
-            }
-
-            int triangleCount = 0;
-            for (int i = 0; i < mesh.subMeshCount; ++i)
-            {
-                var triangles = mesh.GetTriangles(i);
-                triangleCount += triangles.Length / 3;
-                if (triangleIndex < triangleCount)
-                {
-                    subMeshIndex = i;
-                    return true;
-                }
-            }
-
-            return false;
-        }*/
-
-        /*
-        public static int GetSubMeshNumber_CheckAllTriangles(this Mesh m, int triangleIndex)
-        {
-            if (!m)
-                return 0;
-
-            if (m.subMeshCount == 1)
-                return 0;
-
-            if (!m.isReadable) {
-                Debug.Log(string.Format("Mesh {0} is not readable. Enable for submesh material editing.",m.name));
-                return 0;
-            }
-
-            var triangles = new[] {
-                m.triangles[triangleIndex * 3],
-                m.triangles[triangleIndex * 3 + 1],
-                m.triangles[triangleIndex * 3 + 2]
-            };
-
-            for (var i = 0; i < m.subMeshCount; i++) {
-
-                if (i == m.subMeshCount - 1)
-                    return i;
-
-                var subMeshTris = m.GetTriangles(i);
-                for (var j = 0; j < subMeshTris.Length; j += 3)
-                    if (subMeshTris[j] == triangles[0] &&
-                        subMeshTris[j + 1] == triangles[1] &&
-                        subMeshTris[j + 2] == triangles[2])
-                        return i;
-            }
-
-            return 0;
-        }
-        */
         public static void AssignMeshAsCollider(this MeshCollider c, Mesh mesh) {
             // One version of Unity had a bug so this is to counter it, may be not needed anymore
             c.sharedMesh = null;
@@ -2795,15 +2632,21 @@ return false;
         }
 
         public static Quaternion GetHorizontalForward(this Transform transform)
+            => Quaternion.LookRotation(transform.rotation.GetHorizontalHeading(), Vector3.up);
+
+        // Rotation is in a frame whose Y axis is up. Blend toward screen up/down
+        // before the forward projection loses its direction at a vertical view.
+        public static Vector3 GetHorizontalHeading(this Quaternion rotation)
         {
-            var forward = transform.forward;
+            var forward = rotation * Vector3.forward;
             float useDown = forward.y;
             forward = forward.Y(0);
-            var up = transform.up.Y(0);
+            var up = (rotation * Vector3.up).Y(0);
             forward = Vector3.Lerp(forward, up, -useDown);
             forward = Vector3.Lerp(forward, -up, useDown);
-            return Quaternion.LookRotation(forward, Vector3.up);
-
+            // In a rolled view the projected vectors can oppose each other.
+            return forward.sqrMagnitude > 1e-10f
+                ? forward : Vector3.Cross(rotation * Vector3.right, Vector3.up);
         }
 
         public static Vector3 GetScreenPositionOfTheCenter(this RectTransform myRectTransform, Camera cam)

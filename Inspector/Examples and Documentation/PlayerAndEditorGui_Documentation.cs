@@ -330,9 +330,9 @@ namespace QuizCanners.Inspect.Examples
                      extendsPegiLabel: true),
 
                  new FunctionData(nameof(pegi.ClickConfirm), ReturnType.Click,
-                     about: "Creates a button with a pext. Asks for confirmation before returning True.",
+                     about: "Creates a button with text. Asks for confirmation before returning True. PEGI automatically distinguishes buttons within each inspector and inspected record.",
                       extendsPegiLabel: true,
-                    new Parameter(name: "confirmationTag", description: "A unique tag for the button. It should be consistent for the same button and not duplicated between buttons.", optional: false),
+                    new Parameter(name: "confirmationTag", description: "A stable tag for the action. It can be reused by other buttons; PEGI supplies their identity automatically.", optional: false),
                      new Parameter(name: "toolTip", description: "A tooltip to provide more information. Will be displayed after button is clicked but not yet confirmed.", optional: true)),
 
                   new FunctionData(nameof(pegi.ClickLabel), ReturnType.Click,
